@@ -28,15 +28,22 @@ also run the affected e2e spec. `npm run verify` is the full gate.
 - `src/App.tsx` — hash routing (`#/`, `#/cast`, `#/story/:id`, `#/read/:id`,
   `#/animate`, `#/animate/:id`, `#/cartoons`, `#/cartoon/:id`), global state,
   autosave, backup import.
-- `src/db.ts` — IndexedDB v2, three stores: `projects`, `characters`, `scenes`.
+- `src/db.ts` — IndexedDB **v3**, four stores: `projects`, `characters`,
+  `cartoons`, and the legacy `scenes` (kept and migrated, never dropped).
 - `src/types.ts` — `Character`, `StoryPage`, `Project`. `Character.rig` and
   `Character.pose` are optional and may be `null`.
-- `src/lib/scene.ts` — the cartoon model (`Scene`, `Actor`, backgrounds) as
-  plain numbers; see `docs/cartoons.md`.
-- `src/components/` — `CharacterSheet`, `SketchPad`, `AnimStage`, `SceneStage`,
+- `src/lib/cartoon.ts` — the cartoon model: a cartoon is a list of shots, each
+  with a background, actors, lines and a hold time. Crowd placement, bubble
+  helpers, timing, tolerant reading and the legacy-scene conversion. See
+  `docs/cartoons.md`.
+- `src/lib/scene.ts` — the legacy `Scene` type and `BACKGROUNDS`, kept for the
+  migration and the background picker.
+- `src/components/` — `CharacterSheet`, `SketchPad`, `AnimStage`,
+  `CartoonStage` (the interactive crowd stage), `ShotStrip` (filmstrip),
   `SettingsSheet`, plus `stage.ts` (shared canvas renderer used by the animator,
-  pose saving and cartoon actors), `actorAssets.ts` (per-character layouts for a
-  scene) and `pagePicture.ts` (renders story pages as shareable PNGs).
+  pose saving and cartoon actors), `cartoonRender.ts` (the one shot renderer used
+  by the editor, filmstrip, gallery and player), `actorAssets.ts` (per-character
+  layouts) and `pagePicture.ts` (renders story pages as shareable PNGs).
 - `src/screens/` — `Shelf`, `Cast`, `Editor`, `Reader`, `Animator`, `Cartoons`,
   `CartoonEditor`.
 - `src/hooks/` — `useDictation` (optional Web Speech dictation), `useNarration`
@@ -64,7 +71,29 @@ also run the affected e2e spec. `npm run verify` is the full gate.
   this; offline reloads depend on it.
 - Hash routing only — no server-side routes. `navigate()` sets `window.location.hash`.
 - Backup format is JSON with base64 data URLs for sprites; `BACKUP_VERSION = 2`
-  adds cartoons (`scenes`). It must keep reading version 1 files.
+  adds cartoons (`cartoons`). Reading must stay tolerant of version 1 and 2
+  files, which carry `scenes` instead.
+
+## Cartoon studio
+
+A cartoon is a `Cartoon` from `src/lib/cartoon.ts`: a title and a list of **shots**.
+A shot is a background, its actors, its lines and a hold time. See
+`docs/cartoons.md` for the model and `docs/next-steps.md` for what is still open.
+
+- One renderer (`src/components/cartoonRender.ts`) paints the editor stage, the
+  filmstrip, the gallery and the player. Never add a second thumbnail path.
+- Bubble layout is pure (`layoutBubbles`) so overlap and overflow are unit tested
+  on numbers, not screenshots.
+- The stage is the editor: drag in from the cast tray, tap a character for the
+  Talk / Size / Turn / Bye ring. `CartoonStage` handles hit-testing, drag, pinch
+  and the landing ghost.
+- A crowd fills in rows (`nextSpot`) and shrinks as it grows (`crowdScale`). There
+  is no cap on how many characters a shot holds.
+- `moveActorToShot` moves a character between shots from the filmstrip's cast dots.
+- Undo is per cartoon, in memory, 40 snapshots, coalesced over 600 ms. A reload
+  starts fresh.
+- Dropping a character must **not** create an empty bubble. That was tried and
+  removed: it left a blank card per arrival.
 
 ## Testing notes
 
@@ -72,6 +101,9 @@ also run the affected e2e spec. `npm run verify` is the full gate.
   `fake-indexeddb` is imported directly by `tests/db.test.ts`.
 - E2E uses Playwright with `channel: 'msedge'`, `workers: 1`,
   `reuseExistingServer: true`, port 4175. Mouse-based specs drive the real UI.
+  This workspace has no Edge binary, so `tests/e2e/cartoons.spec.ts` has not been
+  executed here; browser checks were done with a Chromium script instead. See
+  `docs/next-steps.md` for the fix.
 - Touch tests (`sketch-touch.spec.ts`) use CDP `Input.dispatchTouchEvent` via a
   real browser context. Do not weaken the pointer guards in `SketchPad` without
   updating those tests.
@@ -93,8 +125,8 @@ also run the affected e2e spec. `npm run verify` is the full gate.
 - Motion poses loop exactly: `poseAt(name, 0) === poseAt(name, cycle)`.
 - Scene positions and sizes are fractions of the stage (0..1); every drag is
   clamped. A scene stores no images, only ids and numbers.
-- IndexedDB is version 2 (adds `scenes`); backups are version 2 and must still
-  read version 1 files.
+- IndexedDB is version 3 (adds `cartoons`); backups are version 3 and must still
+  read version 1 and 2 files.
 - Every `kind: 'whole'` motion must return `angles: {}`. That is what lets a
   cape, crown or puddle animate without a skeleton.
 - `fitRig` must return `null` for anything that is not a body (wider than tall,
@@ -180,18 +212,6 @@ fallback: MediaRecorder H.264 capture is unreliable on mid-range Android.
 Target is a shared Android phone. Keep the main bundle small (pdf-lib is lazy
 loaded). The animation stage is a 640 px canvas with a 9x11 skinning grid
 (216 triangles); do not raise the grid density without profiling.
-
-## Cartoons
-
-A cartoon is a `Scene` from `src/lib/scene.ts`: a background name, a list of
-`Actor`s and one speech bubble. It stores no images — the drawings stay on the
-character — so a scene is a few hundred bytes. `src/screens/Cartoons.tsx` is the
-gallery, `src/screens/CartoonEditor.tsx` the stage editor, and
-`src/components/SceneStage.tsx` paints every actor each frame through
-`paintActor` in `src/components/stage.ts`. Positions are fractions of the stage
-(0..1) and every drag is clamped by `moveActor`. Deleting a character prunes
-their actors with `pruneScene`; deleting a cartoon is deferred with Undo, like
-stories. See `docs/cartoons.md`.
 
 ## Data model notes
 

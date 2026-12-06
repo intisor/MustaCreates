@@ -58,14 +58,14 @@ src/
   types.ts             Character, StoryPage, Project
   components/          CharacterSheet, SketchPad, AnimStage, SceneStage,
                        stage, actorAssets, SettingsSheet
-  lib/                 pure helpers (see docs/architecture.md), incl. scene.ts
+  lib/                 pure helpers (see docs/architecture.md), incl. cartoon.ts
   screens/             Shelf, Cast, Editor, Reader, Animator, Cartoons,
                        CartoonEditor
   styles.css
 tests/                 Vitest unit tests
 tests/e2e/             Playwright specs (mouse + real CDP touch)
 public/                manifest, icons, service worker
-docs/                  architecture, sketch pad, animation, pdf, testing
+docs/                  architecture, cartoons, animation, pdf, testing, next steps
 ```
 
 ## Documentation
@@ -73,10 +73,11 @@ docs/                  architecture, sketch pad, animation, pdf, testing
 - [Architecture](docs/architecture.md) — data model, routing, storage, autosave
 - [Sketch pad](docs/sketch-pad.md) — drawing, colour pen, pressure, eraser, undo
 - [Animation](docs/animation.md) — skeleton, mesh skinning, motions, renderer
-- [Cartoons](docs/cartoons.md) — scenes, actors, backgrounds, speech bubbles
+- [Cartoons](docs/cartoons.md) — shots, crowds, speech bubbles, the player
 - [PDF export](docs/pdf-export.md) — storybook layout
 - [Testing](docs/testing.md) — unit + e2e, touch tests, how to run
 - [Contributing](docs/contributing.md) — dev workflow, adding motions, code style
+- [What's next](docs/next-steps.md) — the open work, in priority order
 
 ## Brand
 
