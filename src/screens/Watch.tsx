@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Character } from '../types'
+import type { Cartoon } from '../lib/cartoon'
+import { cartoonDuration, shotAtTime } from '../lib/cartoon'
+import { ActorAssets } from '../components/actorAssets'
+import { makeScratch, renderCartoonFrame } from '../components/cartoonRender'
+import { navigate } from '../lib/router'
+
+type Props = {
+  cartoon: Cartoon
+  characters: Character[]
+}
+
+/**
+ * Watching: the finished cartoon, full screen, playing on its own.
+ *
+ * The editor is for making; this is for showing. Tap to pause, tap to keep going.
+ * Every drawing is loaded once before the clock starts, so the first play does not
+ * begin with empty frames.
+ */
+export default function Watch({ cartoon, characters }: Props) {
+  const [playing, setPlaying] = useState(true)
+  const [clock, setClock] = useState(0)
+  const [ready, setReady] = useState(false)
+  const [ended, setEnded] = useState(false)
+  const assets = useRef(new ActorAssets())
+  const bank = useRef(new Map<string, Awaited<ReturnType<ActorAssets['asset']>>>())
+
+  const total = Math.max(1, cartoonDuration(cartoon))
+  const at = shotAtTime(cartoon, clock)
+
+  useEffect(() => {
+    const banked = assets.current
+    return () => banked.dispose()
+  }, [])
+
+  // Load every drawing once; the loop below only paints.
+  useEffect(() => {
+    let alive = true
+    void Promise.all(
+      characters.map(async (character) => {
+        const asset = await assets.current.asset(character)
+        if (alive) bank.current.set(character.id, asset)
+      }),
+    ).then(() => {
+      if (alive) setReady(true)
+    })
+    return () => {
+      alive = false
+    }
+  }, [characters])
+
+  useEffect(() => {
+    if (!ready || !playing) return
+    let frame = 0
+    let last = performance.now()
+    let value = clock
+    const tick = (now: number) => {
+      const dt = Math.min(0.06, Math.max(0, (now - last) / 1000))
+      last = now
+      value += dt * 1000
+      if (value >= total) {
+        setClock(total)
+        setEnded(true)
+        setPlaying(false)
+        return
+      }
+      setClock(value)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+    // `clock` is only the starting point: depending on it would restart each tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, playing, total])
+
+  const restart = useCallback(() => {
+    setClock(0)
+    setEnded(false)
+    setPlaying(true)
+  }, [])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') navigate('#/cartoons')
+      if (event.key === ' ') {
+        event.preventDefault()
+        if (ended) restart()
+        else setPlaying((current) => !current)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [ended, restart])
+
+  return (
+    <div className="watch" role="dialog" aria-label="Cartoon player">
+      <WatchCanvas
+        cartoon={cartoon}
+        clock={clock}
+        ready={ready}
+        lookup={(characterId) => bank.current.get(characterId)}
+      />
+
+      {!ready && <p className="watch-note">Getting ready…</p>}
+
+      {ended && (
+        <button type="button" className="watch-again" onClick={restart}>
+          ↻ Watch again
+        </button>
+      )}
+
+      <div className="watch-bar">
+        <button
+          className="watch-back"
+          onClick={() => navigate('#/cartoons')}
+          aria-label="Back to cartoons"
+        >
+          ✕
+        </button>
+        <span className="watch-title">{cartoon.title.trim() || 'My cartoon'}</span>
+        <button
+          className="watch-play"
+          aria-pressed={playing}
+          onClick={() => (ended ? restart() : setPlaying(!playing))}
+        >
+          {playing ? 'Pause' : ended ? '↻ Again' : 'Play'}
+        </button>
+      </div>
+
+      <div className="watch-dots" aria-hidden="true">
+        {cartoon.shots.map((shot, index) => (
+          <span key={shot.id} className={index === at.index ? 'on' : ''} />
+        ))}
+      </div>
+
+      <p className="watch-hint">
+        Shot {at.index + 1} of {cartoon.shots.length} · {Math.round(total / 100) / 10}s
+      </p>
+
+      <a className="watch-edit" href={`#/cartoon/${cartoon.id}`}>
+        Edit this cartoon
+      </a>
+    </div>
+  )
+}
+
+type CanvasProps = {
+  cartoon: Cartoon
+  clock: number
+  ready: boolean
+  lookup: (characterId: string) => ReturnType<ActorAssets['asset']> extends Promise<infer T>
+    ? T | undefined
+    : never
+}
+
+/** The frame itself. Kept apart so the player's chrome re-renders cheaply. */
+function WatchCanvas({ cartoon, clock, ready, lookup }: CanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const scratch = useRef<HTMLCanvasElement | null>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const context = canvas?.getContext('2d')
+    if (!canvas || !context) return
+    if (!scratch.current) scratch.current = makeScratch()
+    context.setTransform(1, 0, 0, 1, 0, 0)
+    context.clearRect(0, 0, canvas.width, canvas.height)
+    if (!ready) return
+    renderCartoonFrame(context, canvas.width, cartoon, lookup, scratch.current, clock)
+  }, [cartoon, clock, ready, lookup])
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="watch-canvas"
+      width={640}
+      height={640}
+      aria-label="Cartoon"
+    />
+  )
+}

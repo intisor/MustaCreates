@@ -1,71 +1,167 @@
-import { useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Character } from '../types'
 import {
-  BACKGROUNDS,
-  SCENE_MOTIONS,
+  MAX_HOLD_MS,
+  MIN_HOLD_MS,
+  UNTITLED_CARTOON,
   addActor,
-  backgroundByName,
-  clamp01,
+  addLine,
+  addShot,
+  cartoonTitle,
+  duplicateShot,
+  ensureShots,
+  indexOfShot,
   moveActor,
+  moveActorToShot,
+  moveShot,
   removeActor,
-  sceneTitle,
-  sceneWords,
-  type Actor,
-  type Scene,
-} from '../lib/scene'
-import { readRig } from '../lib/rig'
+  removeLine,
+  removeShot,
+  setAllMotions,
+  speakingLines,
+  updateLine,
+  updateShot,
+  type Cartoon,
+} from '../lib/cartoon'
+import { BACKGROUNDS, backgroundByName } from '../lib/scene'
+import { MOTIONS, motionByName } from '../lib/motions'
 import { pictureUrl } from '../lib/blobUrl'
 import { navigate } from '../lib/router'
-import SceneStage from '../components/SceneStage'
+import { characterLabel } from '../lib/names'
+import CartoonStage from '../components/CartoonStage'
+import ShotStrip from '../components/ShotStrip'
 import AutoTextarea from '../components/AutoTextarea'
 
 type Props = {
-  scene: Scene
+  cartoon: Cartoon
   characters: Character[]
-  onChange: (scene: Scene) => void
+  onChange: (cartoon: Cartoon) => void
   onDelete: () => void
+  onPlay: () => void
+  /** Pushes a step onto the undo history. */
+  onCheckpoint: () => void
+  canUndo: boolean
+  onUndo: () => void
 }
 
+type Drop = { characterId: string; x: number; y: number }
+
+const DRAG_TYPE = 'application/x-mustacreates-character'
+
 /**
- * The cartoon studio: one stage, its cast, and the words in the bubble.
+ * The studio, built around a crowded stage.
  *
- * The scene itself is tiny (ids, positions, motion names), so every edit is a
- * plain object update and the app's existing autosave takes care of storage.
- * The animation clock lives in `SceneStage`; this screen only decides what is
- * on stage and where.
+ * The stage is the editor: drag somebody in from the cast tray, drag her around,
+ * tap her for the little ring, and type what somebody says. Everything else —
+ * shots, backgrounds, timing — is one row of big buttons underneath.
  */
-export default function CartoonEditor({ scene, characters, onChange, onDelete }: Props) {
-  const byId = new Map(characters.map((character) => [character.id, character]))
-  const [selectedId, setSelectedId] = useState<string | null>(scene.actors[0]?.id ?? null)
+export default function CartoonEditor({
+  cartoon,
+  characters,
+  onChange,
+  onDelete,
+  onPlay,
+  onCheckpoint,
+  canUndo,
+  onUndo,
+}: Props) {
+  const [shotId, setShotId] = useState(() => cartoon.shots[0]?.id ?? '')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [editingLine, setEditingLine] = useState<string | null>(null)
+  const [ring, setRing] = useState<'size' | null>(null)
+  const [picking, setPicking] = useState(false)
   const [playing, setPlaying] = useState(true)
-  const drag = useRef<{ id: string; dx: number; dy: number } | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [menuFor, setMenuFor] = useState<string | null>(null)
+  const [incoming, setIncoming] = useState<Drop | null>(null)
+  const [carrying, setCarrying] = useState<string | null>(null)
+  const byId = useMemo(() => new Map(characters.map((item) => [item.id, item])), [characters])
 
-  const update = (next: Scene) => onChange({ ...next, updatedAt: Date.now() })
-  const patch = (part: Partial<Scene>) => onChange({ ...scene, ...part, updatedAt: Date.now() })
+  const shot = cartoon.shots.find((item) => item.id === shotId) ?? cartoon.shots[0]
+  const shotIndex = Math.max(0, indexOfShot(cartoon, shot?.id ?? ''))
+  const selected = shot?.actors.find((actor) => actor.id === selectedId) ?? null
+  const background = backgroundByName(shot?.background ?? 'paper')
 
-  const selected = scene.actors.find((actor) => actor.id === selectedId) ?? null
-  const background = backgroundByName(scene.background)
-  const words = sceneWords(scene)
-  const speaker = scene.actors.find((actor) => actor.id === scene.speakerId) ?? null
+  useEffect(() => {
+    if (!cartoon.shots.some((item) => item.id === shotId)) {
+      setShotId(cartoon.shots[0]?.id ?? '')
+      setSelectedId(null)
+    }
+  }, [cartoon.shots, shotId])
 
-  const nameOf = (actor: Actor) => {
-    const character = byId.get(actor.characterId)
-    return character?.name.trim() || 'Unnamed'
+  useEffect(() => {
+    if (!selected) setRing(null)
+  }, [selected])
+
+  const change = (next: Cartoon) => {
+    onCheckpoint()
+    onChange(ensureShots(next))
   }
 
-  const addCharacter = (character: Character) => {
-    const next = addActor(scene, character.id, Boolean(readRig(character.rig)), crypto.randomUUID())
-    update(next)
-    setSelectedId(next.actors[next.actors.length - 1].id)
+  const nameOf = (actorId: string) => {
+    const actor = shot?.actors.find((item) => item.id === actorId)
+    const character = actor ? byId.get(actor.characterId) : undefined
+    const index = actor && shot ? shot.actors.indexOf(actor) : 0
+    // A crowd can hold the same character twice; number them so the pickers stay clear.
+    const base = character ? characterLabel(character, index) : 'Someone'
+    if (!shot) return base
+    const same = shot.actors.filter((item) => item.characterId === actor?.characterId)
+    return same.length > 1 ? `${base} ${same.findIndex((item) => item.id === actorId) + 1}` : base
   }
 
-  const bubbleStyle: CSSProperties = speaker
+  /** Adds her where the finger is, and opens the words box: the flow she expects. */
+  const dropActor = useCallback(
+    (characterId: string, x: number, y: number) => {
+      if (!shot) return
+      const next = addActor(cartoon, shot.id, characterId, crypto.randomUUID(), { x, y })
+      const added = next.shots
+        .find((item) => item.id === shot.id)
+        ?.actors.slice(-1)[0]
+      change(next)
+      setIncoming(null)
+      setCarrying(null)
+      setPicking(false)
+      if (!added) return
+      setSelectedId(added.id)
+      // She is selected, with the ring ready. The bubble is one tap away — adding a
+      // blank bubble for every arrival would leave a list of empty boxes behind.
+      setEditingLine(null)
+    },
+    // `change` is recreated per render but only calls stable props.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cartoon, shot],
+  )
+
+  const drag = useRef<{ id: string } | null>(null)
+
+  const ringStyle: CSSProperties | null = selected
     ? {
-        left: `${speaker.x * 100}%`,
-        // Just above the drawing's head, and never off the top of the stage.
-        top: `${Math.min(0.82, Math.max(0.18, speaker.y - speaker.scale * 0.98)) * 100}%`,
+        left: `${Math.min(86, Math.max(14, selected.x * 100))}%`,
+        top: `${Math.min(74, Math.max(22, selected.y * 100 - selected.scale * 42))}%`,
       }
-    : { left: '50%', top: '16%' }
+    : null
+
+  if (!shot) return null
+
+
+  if (confirming) {
+    return (
+      <div className="cartoon-editor">
+        <div className="confirm-card">
+          <h2>Throw away “{cartoonTitle(cartoon)}”?</h2>
+          <p>Every shot and every line goes with it. You can still undo for a moment afterwards.</p>
+          <div className="confirm-actions">
+            <button className="btn btn-ghost" onClick={() => setConfirming(false)}>
+              Keep it
+            </button>
+            <button className="btn btn-danger" onClick={onDelete}>
+              Throw it away
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="cartoon-editor">
@@ -73,208 +169,400 @@ export default function CartoonEditor({ scene, characters, onChange, onDelete }:
         <button className="back-link" onClick={() => navigate('#/cartoons')}>
           ← All cartoons
         </button>
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm"
-          aria-pressed={playing}
-          onClick={() => setPlaying(!playing)}
-        >
-          {playing ? 'Pause' : '▶ Play'}
-        </button>
+        <div className="editor-top-tools">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onUndo}
+            disabled={!canUndo}
+            aria-label="Undo the last change"
+          >
+            ↶ Undo
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            aria-pressed={playing}
+            onClick={() => setPlaying(!playing)}
+          >
+            {playing ? 'Pause' : '▶ Move'}
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onPlay}>
+            ▶ Play
+          </button>
+        </div>
       </div>
 
       <input
         className="title-input"
-        value={scene.title}
-        placeholder="Name your cartoon"
+        value={cartoon.title}
+        placeholder={UNTITLED_CARTOON}
         aria-label="Cartoon title"
-        onChange={(event) => patch({ title: event.target.value })}
+        onChange={(event) => change({ ...cartoon, title: event.target.value })}
       />
 
-      <div className="cartoon-stage" style={{ background: background.css }}>
-        <SceneStage
-          actors={scene.actors}
+      <div
+        className="cartoon-stage"
+        style={{ background: background.css }}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes(DRAG_TYPE)) return
+          event.preventDefault()
+          const rect = event.currentTarget.getBoundingClientRect()
+          setIncoming({
+            characterId: carrying ?? '',
+            x: Math.min(0.96, Math.max(0.04, (event.clientX - rect.left) / rect.width)),
+            y: Math.min(0.99, Math.max(0.2, (event.clientY - rect.top) / rect.height)),
+          })
+        }}
+        onDragLeave={() => setIncoming(null)}
+        onDrop={(event) => {
+          const id = event.dataTransfer.getData(DRAG_TYPE) || carrying
+          if (!id) return
+          event.preventDefault()
+          const rect = event.currentTarget.getBoundingClientRect()
+          dropActor(
+            id,
+            Math.min(0.96, Math.max(0.04, (event.clientX - rect.left) / rect.width)),
+            Math.min(0.99, Math.max(0.2, (event.clientY - rect.top) / rect.height)),
+          )
+        }}
+      >
+        <CartoonStage
+          shot={shot}
           characters={characters}
           playing={playing}
-          revision={scene.updatedAt}
-          activeId={selectedId}
-          onTapped={(actorId) => setSelectedId(actorId || null)}
-          onPickedUp={(actorId, x, y) => {
-            const actor = scene.actors.find((item) => item.id === actorId)
-            if (!actor) return
-            setSelectedId(actorId)
-            drag.current = { id: actorId, dx: actor.x - x, dy: actor.y - y }
+          revision={cartoon.updatedAt}
+          selectedId={selectedId}
+          incoming={incoming}
+          onSelect={(id) => {
+            setSelectedId(id)
+            if (!id) {
+              setRing(null)
+              setEditingLine(null)
+            } else {
+              const line = speakingLines(shot).find((item) => item.speakerId === id)
+              setEditingLine(line?.id ?? null)
+            }
           }}
-          onDragged={(x, y) => {
-            const current = drag.current
-            if (!current) return
-            update(
-              moveActor(scene, current.id, {
-                x: clamp01(x + current.dx),
-                y: clamp01(y + current.dy),
-              }),
-            )
+          onMove={(actorId, x, y) => {
+            drag.current = { id: actorId }
+            onChange(moveActor(cartoon, shot.id, actorId, { x, y }))
           }}
-          onDropped={() => {
+          onResize={(actorId, scale) => {
+            drag.current = { id: actorId }
+            onChange(moveActor(cartoon, shot.id, actorId, { scale }))
+          }}
+          onCommit={() => {
+            if (drag.current) onCheckpoint()
             drag.current = null
           }}
         />
 
-        {words && (
+        {selected && ringStyle && (
           <div
-            className={`cartoon-bubble ${speaker ? 'on-actor' : 'narrator'}`}
-            style={bubbleStyle}
-            role="status"
+            className="actor-ring"
+            style={ringStyle}
+            role="group"
+            aria-label={`${nameOf(selected.id)} tools`}
           >
-            {words}
+            <button
+              type="button"
+              className="ring-btn say"
+              onClick={() => {
+                const line = speakingLines(shot).find((item) => item.speakerId === selected.id)
+                if (line) {
+                  setEditingLine(line.id)
+                } else {
+                  const next = addLine(cartoon, shot.id, selected.id)
+                  const added = next.shots.find((item) => item.id === shot.id)?.lines.slice(-1)[0]
+                  change(next)
+                  if (added) setEditingLine(added.id)
+                }
+              }}
+            >
+              💬<span>Talk</span>
+            </button>
+            <button
+              type="button"
+              className="ring-btn size"
+              aria-pressed={ring === 'size'}
+              onClick={() => setRing(ring === 'size' ? null : 'size')}
+            >
+              ⤢<span>Size</span>
+            </button>
+            <button
+              type="button"
+              className="ring-btn turn"
+              aria-label={`Turn ${nameOf(selected.id)} around`}
+              onClick={() =>
+                change(
+                  moveActor(cartoon, shot.id, selected.id, {
+                    facing: selected.facing === 1 ? -1 : 1,
+                  }),
+                )
+              }
+            >
+              ⇄<span>Turn</span>
+            </button>
+            <button
+              type="button"
+              className="ring-btn bye"
+              aria-label={`Take ${nameOf(selected.id)} off the stage`}
+              onClick={() => {
+                change(removeActor(cartoon, shot.id, selected.id))
+                setSelectedId(null)
+                setRing(null)
+                setEditingLine(null)
+              }}
+            >
+              ✕<span>Bye</span>
+            </button>
           </div>
         )}
 
-        {scene.actors.length === 0 && (
-          <p className="cartoon-stage-empty">
-            Tap a character below to put them on the stage, then drag them into place.
-          </p>
-        )}
-      </div>
-
-      <p className="hint">
-        Tap someone on the stage to change them, or drag to move them. {sceneTitle(scene)} saves
-        itself as you go.
-      </p>
-
-      <div className="cartoon-group">
-        <h3>On the stage</h3>
-        {characters.length === 0 ? (
-          <p className="hint">
-            There is nobody in the Cast yet.{' '}
-            <a href="#/cast">Make a character</a> and come back.
-          </p>
-        ) : (
-          <div className="cartoon-cast" role="group" aria-label="Add a character to the stage">
-            {characters.map((character) => {
-              const url = pictureUrl(character)
-              const label = character.name.trim() || 'Unnamed'
-              return (
-                <button
-                  key={character.id}
-                  type="button"
-                  className="cast-chip"
-                  onClick={() => addCharacter(character)}
-                  title={`Put ${label} on the stage`}
-                >
-                  {url ? <img src={url} alt="" /> : <span className="cast-initial">{label.slice(0, 1)}</span>}
-                  <span>{label}</span>
-                </button>
-              )
-            })}
+        {selected && ring === 'size' && (
+          <div className="size-pop" onClick={(event) => event.stopPropagation()}>
+            <button
+              type="button"
+              aria-label="Smaller"
+              onClick={() =>
+                change(moveActor(cartoon, shot.id, selected.id, { scale: selected.scale - 0.08 }))
+              }
+            >
+              −
+            </button>
+            <span>{Math.round(selected.scale * 100)}%</span>
+            <button
+              type="button"
+              aria-label="Bigger"
+              onClick={() =>
+                change(moveActor(cartoon, shot.id, selected.id, { scale: selected.scale + 0.08 }))
+              }
+            >
+              +
+            </button>
           </div>
         )}
+
+        <span className="crowd-count" aria-hidden="true">
+          {shot.actors.length === 0 ? 'empty stage' : `${shot.actors.length} on stage`}
+        </span>
       </div>
+
+      {shot.actors.length === 0 && (
+        <p className="hint center">
+          Drag a character from the tray onto the stage — or tap one to drop her in.
+        </p>
+      )}
+
+      <div className="cast-tray" role="group" aria-label="Characters you can put on stage">
+        {characters.map((character) => {
+          const url = pictureUrl(character)
+          const label = characterLabel(character, characters.indexOf(character))
+          return (
+            <button
+              key={character.id}
+              type="button"
+              className="tray-chip"
+              draggable
+              onDragStart={(event) => {
+                event.dataTransfer.setData(DRAG_TYPE, character.id)
+                event.dataTransfer.effectAllowed = 'copy'
+                setCarrying(character.id)
+              }}
+              onDragEnd={() => {
+                setCarrying(null)
+                setIncoming(null)
+              }}
+              onClick={() => dropActor(character.id, 0.5, 0.94)}
+              title={`Drag ${label} onto the stage`}
+            >
+              {url ? <img src={url} alt="" /> : <span className="cast-initial">{label.slice(0, 1)}</span>}
+              <span>{label}</span>
+            </button>
+          )
+        })}
+        <a className="tray-chip tray-add" href="#/cast">
+          <span className="cast-initial">＋</span>
+          <span>New</span>
+        </a>
+      </div>
+
+      <div className="stage-actions">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicking(!picking)}>
+          ＋ Add someone
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() => {
+            const { cartoon: next, index } = addShot(cartoon, shotIndex, shot.background)
+            change(next)
+            setShotId(next.shots[index].id)
+            setSelectedId(null)
+            setEditingLine(null)
+          }}
+        >
+          ＋ New shot
+        </button>
+        {shot.actors.length > 1 && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => change(setAllMotions(cartoon, shot.id, 'dance'))}
+          >
+            ♪ Everyone dance
+          </button>
+        )}
+      </div>
+
+      {picking && (
+        <div className="cartoon-group cast-picker">
+          <div className="group-head">
+            <h3>Who comes on?</h3>
+            <button type="button" className="link-btn" onClick={() => setPicking(false)}>
+              Close
+            </button>
+          </div>
+          {characters.length === 0 ? (
+            <p className="hint">
+              There is nobody in the Cast yet. <a href="#/cast">Make a character</a> and come back.
+            </p>
+          ) : (
+            <div className="cartoon-cast" role="group" aria-label="Add a character to the stage">
+              {characters.map((character) => {
+                const url = pictureUrl(character)
+                const label = characterLabel(character, characters.indexOf(character))
+                return (
+                  <button
+                    key={character.id}
+                    type="button"
+                    className="cast-chip"
+                    onClick={() => dropActor(character.id, 0.5, 0.94)}
+                  >
+                    {url ? <img src={url} alt="" /> : <span className="cast-initial">{label.slice(0, 1)}</span>}
+                    <span>{label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {selected && (
-        <div className="actor-panel">
-          <div className="actor-panel-head">
-            <strong>{nameOf(selected)}</strong>
-            <div className="actor-panel-tools">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() =>
-                  update(moveActor(scene, selected.id, { facing: selected.facing === 1 ? -1 : 1 }))
-                }
-                aria-label={`Turn ${nameOf(selected)} around`}
-              >
-                ⇄ Turn
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => {
-                  update(removeActor(scene, selected.id))
-                  setSelectedId(null)
-                }}
-              >
-                Take off stage
-              </button>
-            </div>
+        <div className="cartoon-group">
+          <div className="group-head">
+            <h3>What {nameOf(selected.id)} does</h3>
+            <span className="hint">{motionByName(selected.motion).hint}</span>
           </div>
-
-          <label className="actor-size">
-            <span>Size</span>
-            <input
-              type="range"
-              min={0.22}
-              max={1.15}
-              step={0.01}
-              value={selected.scale}
-              onChange={(event) =>
-                update(moveActor(scene, selected.id, { scale: Number(event.target.value) }))
-              }
-            />
-          </label>
-
-          <div className="motion-row" role="group" aria-label={`${nameOf(selected)} motion`}>
-            {SCENE_MOTIONS.filter((item) => !item.needsBones || selected.hasBones).map((item) => (
+          <div className="motion-row" role="group" aria-label={`${nameOf(selected.id)} motion`}>
+            {MOTIONS.map((item) => (
               <button
                 key={item.name}
                 type="button"
                 className={`motion-btn ${selected.motion === item.name ? 'on' : ''}`}
                 aria-pressed={selected.motion === item.name}
-                onClick={() => update(moveActor(scene, selected.id, { motion: item.name }))}
+                title={item.hint}
+                onClick={() =>
+                  change(moveActor(cartoon, shot.id, selected.id, { motion: item.name }))
+                }
               >
                 <strong>{item.label}</strong>
               </button>
             ))}
           </div>
-
-          {!selected.hasBones && (
-            <p className="hint">
-              This drawing moves as one piece. Add bones in Animate to make it walk or jump.
-            </p>
-          )}
-
-          <button
-            type="button"
-            className={`btn btn-ghost btn-sm ${scene.speakerId === selected.id ? 'on' : ''}`}
-            aria-pressed={scene.speakerId === selected.id}
-            onClick={() =>
-              patch({ speakerId: scene.speakerId === selected.id ? null : selected.id })
-            }
-          >
-            {scene.speakerId === selected.id ? '✓ Says the words' : '💬 Says the words'}
-          </button>
         </div>
       )}
 
       <div className="cartoon-group">
-        <h3>The words</h3>
-        <AutoTextarea
-          className="bubble-input"
-          value={scene.words}
-          placeholder="What are they saying? Leave it empty for no bubble."
-          aria-label="Speech bubble words"
-          onChange={(event) => patch({ words: event.target.value })}
-        />
-        <div className="speaker-row" role="group" aria-label="Who says the words">
+        <div className="group-head">
+          <h3>What they say</h3>
           <button
             type="button"
-            className={`speaker-chip ${scene.speakerId === null ? 'on' : ''}`}
-            aria-pressed={scene.speakerId === null}
-            onClick={() => patch({ speakerId: null })}
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              const next = addLine(cartoon, shot.id, selectedId ?? null)
+              const added = next.shots.find((item) => item.id === shot.id)?.lines.slice(-1)[0]
+              change(next)
+              if (added) setEditingLine(added.id)
+            }}
           >
-            Narrator
+            ＋ Bubble
           </button>
-          {scene.actors.map((actor) => (
-            <button
-              key={actor.id}
-              type="button"
-              className={`speaker-chip ${scene.speakerId === actor.id ? 'on' : ''}`}
-              aria-pressed={scene.speakerId === actor.id}
-              onClick={() => patch({ speakerId: actor.id })}
-            >
-              {nameOf(actor)}
-            </button>
-          ))}
+        </div>
+
+        {shot.lines.length === 0 && (
+          <p className="hint">No bubbles yet. Tap “Talk” on a character, or add a narrator bubble.</p>
+        )}
+
+        <div className="line-list">
+          {shot.lines.map((line) => {
+            const open = editingLine === line.id
+            const speaker = line.speakerId ? nameOf(line.speakerId) : 'Narrator'
+            return (
+              <div key={line.id} className={`line-card ${open ? 'open' : ''}`}>
+                <button
+                  type="button"
+                  className="line-head"
+                  aria-expanded={open}
+                  onClick={() => setEditingLine(open ? null : line.id)}
+                >
+                  <span className={`line-who ${line.speakerId ? '' : 'narr'}`}>
+                    {line.speakerId ? '💬' : '📖'} {speaker}
+                  </span>
+                  <span className="line-preview">{line.text.trim() || 'Say something…'}</span>
+                </button>
+                {open && (
+                  <div className="line-body">
+                    <AutoTextarea
+                      className="bubble-input"
+                      value={line.text}
+                      autoFocus
+                      placeholder={line.speakerId ? 'What do they say?' : 'What happens?'}
+                      aria-label={`Words for ${speaker}`}
+                      onChange={(event) =>
+                        change(updateLine(cartoon, shot.id, line.id, { text: event.target.value }))
+                      }
+                    />
+                    <div className="speaker-row" role="group" aria-label="Who says it">
+                      <button
+                        type="button"
+                        className={`speaker-chip ${line.speakerId === null ? 'on' : ''}`}
+                        aria-pressed={line.speakerId === null}
+                        onClick={() => change(updateLine(cartoon, shot.id, line.id, { speakerId: null }))}
+                      >
+                        📖 Narrator
+                      </button>
+                      {shot.actors.map((actor) => (
+                        <button
+                          key={actor.id}
+                          type="button"
+                          className={`speaker-chip ${line.speakerId === actor.id ? 'on' : ''}`}
+                          aria-pressed={line.speakerId === actor.id}
+                          onClick={() =>
+                            change(updateLine(cartoon, shot.id, line.id, { speakerId: actor.id }))
+                          }
+                        >
+                          {nameOf(actor.id)}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="link-btn danger"
+                      onClick={() => {
+                        change(removeLine(cartoon, shot.id, line.id))
+                        setEditingLine(null)
+                      }}
+                    >
+                      Remove this bubble
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       </div>
 
@@ -285,12 +573,12 @@ export default function CartoonEditor({ scene, characters, onChange, onDelete }:
             <button
               key={item.name}
               type="button"
-              className={`bg-chip ${scene.background === item.name ? 'on' : ''}`}
+              className={`bg-chip ${shot.background === item.name ? 'on' : ''}`}
               style={{ background: item.css }}
-              aria-pressed={scene.background === item.name}
+              aria-pressed={shot.background === item.name}
               aria-label={item.label}
               title={item.label}
-              onClick={() => patch({ background: item.name })}
+              onClick={() => change(updateShot(cartoon, shot.id, { background: item.name }))}
             >
               <span>{item.label}</span>
             </button>
@@ -298,9 +586,61 @@ export default function CartoonEditor({ scene, characters, onChange, onDelete }:
         </div>
       </div>
 
+      <ShotStrip
+        cartoon={cartoon}
+        characters={characters}
+        activeId={shot.id}
+        menuFor={menuFor}
+        onMenu={setMenuFor}
+        onPick={(id) => {
+          setShotId(id)
+          setSelectedId(null)
+          setEditingLine(null)
+          setRing(null)
+          setPicking(false)
+        }}
+        onCopy={() => {
+          const { cartoon: next, index } = duplicateShot(cartoon, shot.id)
+          change(next)
+          setShotId(next.shots[index].id)
+          setSelectedId(null)
+        }}
+        onAdd={() => {
+          const { cartoon: next, index } = addShot(cartoon, shotIndex, shot.background)
+          change(next)
+          setShotId(next.shots[index].id)
+          setSelectedId(null)
+        }}
+        onMove={(id, direction) => change(moveShot(cartoon, id, direction))}
+        onRemove={(id) => {
+          const next = removeShot(cartoon, id)
+          change(next)
+          if (id === shot.id) setShotId(next.shots[0]?.id ?? '')
+        }}
+        onActorDrop={(actorId, fromShotId, toShotId) =>
+          change(moveActorToShot(cartoon, fromShotId, actorId, toShotId))
+        }
+      />
+
+      <label className="hold-row">
+        <span>This shot lasts</span>
+        <input
+          type="range"
+          min={MIN_HOLD_MS}
+          max={MAX_HOLD_MS}
+          step={200}
+          value={shot.holdMs}
+          aria-label="How long this shot lasts"
+          onChange={(event) =>
+            change(updateShot(cartoon, shot.id, { holdMs: Number(event.target.value) }))
+          }
+        />
+        <strong>{(shot.holdMs / 1000).toFixed(1)}s</strong>
+      </label>
+
       <div className="editor-bottom">
-        <button className="btn btn-danger btn-sm" onClick={onDelete}>
-          Delete cartoon
+        <button className="btn btn-danger btn-sm" onClick={() => setConfirming(true)}>
+          Throw this cartoon away
         </button>
       </div>
     </div>

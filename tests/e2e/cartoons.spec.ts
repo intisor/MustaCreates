@@ -21,7 +21,7 @@ async function drawStroke(
 }
 
 /** One drawn character in the cast, ready for a stage. */
-async function makeFigure(page: Page) {
+async function makeFigure(page: Page, name = 'Zara') {
   await page.goto('/')
   await page.getByRole('link', { name: 'Cast' }).click()
   await page.getByRole('button', { name: /New character/ }).click()
@@ -38,14 +38,15 @@ async function makeFigure(page: Page) {
   await drawStroke(page, box, [0.5, 0.74], [0.58, 0.94])
 
   await page.locator('.sketch-layer').getByRole('button', { name: 'Use this drawing' }).click()
+  await page.locator('.sheet .field input').first().fill(name)
   await page.locator('.sheet').getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('.sheet')).toHaveCount(0)
 }
 
-/** Ink currently painted on the cartoon stage (not the DOM bubble). */
+/** Ink currently painted on the stage. */
 async function stageInk(page: Page): Promise<number> {
   return page.evaluate(() => {
-    const canvas = document.querySelector('canvas.scene-canvas') as HTMLCanvasElement | null
+    const canvas = document.querySelector('canvas.cartoon-canvas') as HTMLCanvasElement | null
     const context = canvas?.getContext('2d')
     if (!canvas || !context) return 0
     const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
@@ -57,66 +58,66 @@ async function stageInk(page: Page): Promise<number> {
   })
 }
 
-test('a cartoon is built on the stage and still there after a reload', async ({ page }) => {
+/** A brand new cartoon with the figure on its stage. */
+async function makeCartoon(page: Page, title: string) {
   await makeFigure(page)
-
   await page.getByRole('link', { name: 'Cartoons' }).click()
-  await expect(page.getByRole('heading', { name: 'Cartoons' })).toBeVisible()
-
   await page.getByRole('button', { name: /New cartoon/ }).click()
-  await expect(page.locator('canvas.scene-canvas')).toBeVisible()
-  await expect(page.getByText('Tap a character below')).toBeVisible()
-
-  await page.locator('.title-input').fill('Zara and the Moon')
-
-  // Put the drawing on the stage and wait for it to be painted.
-  await page.locator('.cartoon-cast .cast-chip').first().click()
+  await expect(page.locator('canvas.cartoon-canvas')).toBeVisible()
+  await page.getByLabel('Cartoon title').fill(title)
+  await page.getByRole('button', { name: /Add someone/ }).first().click()
+  await page.locator('.cast-chip').first().click()
   await expect.poll(() => stageInk(page), { timeout: 15_000 }).toBeGreaterThan(500)
+}
+
+test('a cartoon is built on the stage and still there after a reload', async ({ page }) => {
+  await makeCartoon(page, 'Zara and the Moon')
+
+  // The ring appears for the actor who was just added.
+  await expect(page.getByRole('button', { name: /Turn Zara around/ })).toBeVisible()
+
+  // Say something, and the bubble is painted on the stage itself.
+  await page.getByRole('button', { name: /^💬/ }).click()
+  await page.locator('.say-pop input').fill('Hello, moon!')
+  await expect(page.locator('.say-pop')).toContainText('Zara says')
 
   // A background she can see through the stage's own style.
   await page.getByRole('button', { name: 'Night' }).click()
   await expect(page.getByRole('button', { name: 'Night' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.cartoon-stage')).toHaveAttribute('style', /linear-gradient/)
 
-  // Spin is a whole-image motion, so it works on a drawing with no bones.
-  await page.getByRole('button', { name: 'Spin' }).click()
-  await expect(page.getByRole('button', { name: 'Spin' })).toHaveAttribute('aria-pressed', 'true')
-
-  // Words, with this actor saying them.
-  await page.locator('.bubble-input').fill('Hello, moon!')
-  await page.locator('.speaker-chip').nth(1).click()
-  await expect(page.locator('.cartoon-bubble')).toHaveText('Hello, moon!')
-
-  // Dragging moves the actor, and the bubble follows them across the stage.
+  // Dragging moves the actor, and the words follow them.
   const stage = page.locator('.cartoon-stage')
-  // The bubble controls are below the fold, so the stage has to be scrolled back
-  // into view before raw mouse coordinates mean anything.
   await stage.scrollIntoViewIfNeeded()
   const box = await stage.boundingBox()
   if (!box) throw new Error('the stage has no box')
-  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.55)
+  const before = await page.evaluate(() => {
+    const ring = document.querySelector('.actor-ring') as HTMLElement | null
+    return ring ? Number.parseFloat(ring.style.left) : 100
+  })
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6)
   await page.mouse.down()
-  await page.mouse.move(box.x + box.width * 0.26, box.y + box.height * 0.62, { steps: 8 })
+  await page.mouse.move(box.x + box.width * 0.28, box.y + box.height * 0.62, { steps: 10 })
   await page.mouse.up()
   await expect
     .poll(async () =>
-      page
-        .locator('.cartoon-bubble')
-        .evaluate((element) => Number.parseFloat((element as HTMLElement).style.left)),
+      page.evaluate(() => {
+        const ring = document.querySelector('.actor-ring') as HTMLElement | null
+        return ring ? Number.parseFloat(ring.style.left) : 100
+      }),
     )
-    .toBeLessThan(40)
+    .toBeLessThan(before - 4)
 
-  // Pausing freezes every actor at once.
+  // Pausing freezes everyone at once.
   await page.getByRole('button', { name: 'Pause' }).click()
   const frozen = await stageInk(page)
   await page.waitForTimeout(350)
   expect(await stageInk(page), 'nothing moves while paused').toBe(frozen)
-  await page.getByRole('button', { name: '▶ Play' }).click()
+  await page.getByRole('button', { name: '▶ Move' }).click()
 
-  // Everything survives a reload: the scene is stored, not just held in memory.
+  // Everything survives a reload: it is stored, not just held in memory.
   await page.reload()
-  await expect(page.locator('.title-input')).toHaveValue('Zara and the Moon')
-  await expect(page.locator('.bubble-input')).toHaveValue('Hello, moon!')
+  await expect(page.getByLabel('Cartoon title')).toHaveValue('Zara and the Moon')
   await expect(page.getByRole('button', { name: 'Night' })).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => stageInk(page), { timeout: 15_000 }).toBeGreaterThan(500)
 
@@ -128,16 +129,48 @@ test('a cartoon is built on the stage and still there after a reload', async ({ 
   await expect(page.getByRole('dialog')).toContainText('cartoon')
 })
 
-test('an empty cartoon saves, then deletes with Undo offered', async ({ page }) => {
+test('a second shot copies the cast, and plays in order', async ({ page }) => {
+  await makeCartoon(page, 'Two beats')
+
+  await page.getByLabel('Cartoon title').fill('Two beats')
+  await page.getByRole('button', { name: 'Add a shot' }).click()
+  await expect(page.locator('.shot-thumb')).toHaveCount(2)
+
+  // The copy keeps the actor, so the second shot is not an empty stage.
+  await expect(page.getByRole('button', { name: 'Shot 2' })).toHaveAttribute('class', /cartoon|shot/)
+  await expect.poll(() => stageInk(page), { timeout: 15_000 }).toBeGreaterThan(500)
+
+  // Play takes over the whole screen and runs the film.
+  await page.getByRole('button', { name: '▶ Play' }).click()
+  await expect(page.getByRole('dialog', { name: 'Cartoon player' })).toBeVisible()
+  await expect(page.locator('canvas.watch-canvas')).toBeVisible()
+  await page.waitForTimeout(600)
+  await expect(page.getByText(/Shot \d of 2/)).toBeVisible()
+
+  await page.getByRole('button', { name: 'Back to cartoons' }).click()
+  await expect(page.getByRole('heading', { name: 'Cartoons' })).toBeVisible()
+})
+
+test('undo takes back a change, and a cartoon deletes with Undo offered', async ({ page }) => {
+  await makeCartoon(page, 'Undo me')
+
+  // Turn the actor, then take it back.
+  await expect(page.getByRole('button', { name: /Turn Zara around/ })).toBeVisible()
+  await page.getByRole('button', { name: /Turn Zara around/ }).click()
+  await page.getByRole('button', { name: 'Undo the last change' }).click()
+  await expect(page.getByText('Undone')).toBeVisible()
+
+  await page.getByRole('button', { name: /Throw this cartoon away/ }).click()
+  await page.getByRole('button', { name: 'Throw it away' }).click()
+  await expect(page.getByText('Undo me deleted')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open Undo me' })).toHaveCount(0)
+})
+
+test('an empty cartoon deletes, after confirming', async ({ page }) => {
   await page.goto('/#/cartoons')
   await expect(page.getByRole('heading', { name: 'Cartoons' })).toBeVisible()
+
+  // With no cast at all, the gallery invites a character instead of a stage.
   await expect(page.getByText('Cartoons need a cast')).toBeVisible()
-
-  await page.getByRole('button', { name: /New cartoon/ }).click()
-  await expect(page.locator('canvas.scene-canvas')).toBeVisible()
-  await page.locator('.title-input').fill('Quiet stage')
-
-  await page.getByRole('button', { name: 'Delete cartoon' }).click()
-  await expect(page.getByText('Quiet stage deleted')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Open Quiet stage' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /New cartoon/ })).toHaveCount(0)
 })

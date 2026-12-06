@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Character, Project } from '../types'
-import type { Scene } from '../lib/scene'
+import type { Cartoon } from '../lib/cartoon'
 import { createBackup } from '../lib/backup'
 import { downloadBlob } from '../lib/files'
 import { formatBytes } from '../lib/format'
@@ -21,7 +21,7 @@ type Props = {
   onAuthor: (author: string) => void
   projects: Project[]
   characters: Character[]
-  scenes: Scene[]
+  cartoons: Cartoon[]
   onImport: (file: File) => void
   onNotify: (message: string) => void
   onClose: () => void
@@ -32,7 +32,7 @@ export default function SettingsSheet({
   onAuthor,
   projects,
   characters,
-  scenes,
+  cartoons,
   onImport,
   onNotify,
   onClose,
@@ -65,7 +65,7 @@ export default function SettingsSheet({
   }
 
   const backup = async () => {
-    const blob = await createBackup(projects, characters, author, scenes)
+    const blob = await createBackup(projects, characters, author, cartoons)
     downloadBlob(blob, `mustacreates-${new Date().toISOString().slice(0, 10)}.musta.json`)
     const now = Date.now()
     setLastBackup(now)

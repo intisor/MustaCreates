@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Character, Project } from './types'
 import type { Rig } from './lib/rig'
-import { newScene, pruneScene, sceneTitle, type Scene } from './lib/scene'
+import { newCartoon, pruneCartoon, type Cartoon } from './lib/cartoon'
 import {
+  deleteCartoon,
   deleteCharacter,
   deleteProject,
-  deleteScene,
+  loadCartoons,
   loadCharacters,
   loadProjects,
-  loadScenes,
+  saveCartoon,
   saveCharacter,
   saveProject,
-  saveScene,
 } from './db'
 import { navigate, useRoute } from './lib/router'
 import { downloadBlob, shareOrBundle } from './lib/files'
@@ -23,6 +23,7 @@ import { storyTitle } from './lib/title'
 import Shelf from './screens/Shelf'
 import Cartoons from './screens/Cartoons'
 import CartoonEditor from './screens/CartoonEditor'
+import Watch from './screens/Watch'
 import Cast from './screens/Cast'
 import Reader from './screens/Reader'
 import Editor from './screens/Editor'
@@ -47,7 +48,7 @@ export default function App() {
   const route = useRoute()
   const [projects, setProjects] = useState<Project[]>([])
   const [characters, setCharacters] = useState<Character[]>([])
-  const [scenes, setScenes] = useState<Scene[]>([])
+  const [cartoons, setCartoons] = useState<Cartoon[]>([])
   const [ready, setReady] = useState(false)
   const [author, setAuthor] = useState(readAuthor)
   const [sheet, setSheet] = useState<Sheet>(null)
@@ -63,23 +64,25 @@ export default function App() {
   projectsRef.current = projects
   const charactersRef = useRef<Character[]>([])
   charactersRef.current = characters
-  const scenesRef = useRef<Scene[]>([])
-  scenesRef.current = scenes
+  const cartoonsRef = useRef<Cartoon[]>([])
+  cartoonsRef.current = cartoons
+  /** Undo history for cartoons: full snapshots, bounded, coalesced by drags. */
+  const history = useRef(new Map<string, { past: Cartoon[]; last: number }>())
   const saveTimers = useRef(new Map<string, number>())
   const toastTimer = useRef(0)
 
   useEffect(() => {
     let alive = true
     void (async () => {
-      const [storedProjects, storedCharacters, storedScenes] = await Promise.all([
+      const [storedProjects, storedCharacters, storedCartoons] = await Promise.all([
         loadProjects(),
         loadCharacters(),
-        loadScenes(),
+        loadCartoons(),
       ])
       if (!alive) return
       setProjects(storedProjects)
       setCharacters(storedCharacters)
-      setScenes(storedScenes)
+      setCartoons(storedCartoons)
       setReady(true)
       if (navigator.storage?.persist) void navigator.storage.persist().catch(() => undefined)
     })()
@@ -103,7 +106,7 @@ export default function App() {
 
   const flush = useCallback(() => {
     for (const project of projectsRef.current) void saveProject(project)
-    for (const scene of scenesRef.current) void saveScene(scene)
+    for (const cartoon of cartoonsRef.current) void saveCartoon(cartoon)
   }, [])
 
   useEffect(() => {
@@ -176,11 +179,11 @@ export default function App() {
     navigate(`#/story/${project.id}`)
   }, [characters])
 
-  const createScene = useCallback(async () => {
-    const scene = newScene()
-    await saveScene(scene)
-    setScenes((previous) => [scene, ...previous])
-    navigate(`#/cartoon/${scene.id}`)
+  const createCartoon = useCallback(async () => {
+    const cartoon = newCartoon()
+    await saveCartoon(cartoon)
+    setCartoons((previous) => [cartoon, ...previous])
+    navigate(`#/cartoon/${cartoon.id}`)
   }, [])
 
   /**
@@ -220,48 +223,89 @@ export default function App() {
     [notify, undoToast],
   )
 
-  /** Cartoons save themselves 350 ms after a change, like stories. */
-  const updateScene = useCallback((scene: Scene) => {
-    setScenes((previous) => previous.map((item) => (item.id === scene.id ? scene : item)))
+  /**
+   * Cartoons save themselves 350 ms after a change, like stories.
+   *
+   * Undo is per cartoon and coalesced: repeated edits within 600 ms (a drag, a
+   * typed word) collapse into one step, so "undo" goes back to the last thing she
+   * started, not every pixel of a drag.
+   */
+  const updateCartoon = useCallback((cartoon: Cartoon) => {
+    setCartoons((previous) => previous.map((item) => (item.id === cartoon.id ? cartoon : item)))
     setSavedAt(Date.now())
     const timers = saveTimers.current
-    const pending = timers.get(scene.id)
+    const pending = timers.get(cartoon.id)
     if (pending) window.clearTimeout(pending)
     timers.set(
-      scene.id,
+      cartoon.id,
       window.setTimeout(() => {
-        timers.delete(scene.id)
-        void saveScene(scene).catch(() => {
+        timers.delete(cartoon.id)
+        void saveCartoon(cartoon).catch(() => {
           setSaveError('This cartoon is too big to save.')
         })
       }, 350),
     )
   }, [])
 
-  const removeScene = useCallback(
+  /** Tells the history "the next change starts a new step". */
+  const checkpointCartoon = useCallback((id: string) => {
+    const entry = history.current.get(id)
+    if (entry) entry.last = 0
+  }, [])
+
+  const pushHistory = useCallback((cartoon: Cartoon) => {
+    const entry = history.current.get(cartoon.id) ?? { past: [], last: 0 }
+    const now = Date.now()
+    // A drag fires many edits; keep only the version before it started.
+    if (now - entry.last > 600) {
+      entry.past.push(cartoon)
+      if (entry.past.length > 40) entry.past.shift()
+    }
+    entry.last = now
+    history.current.set(cartoon.id, entry)
+  }, [])
+
+  const undoCartoon = useCallback(
     (id: string) => {
-      const removed = scenesRef.current.find((scene) => scene.id === id)
+      const entry = history.current.get(id)
+      const previous = entry?.past.pop()
+      if (!previous) {
+        notify('Nothing to undo')
+        return
+      }
+      entry!.last = 0
+      setCartoons((current) => current.map((item) => (item.id === id ? previous : item)))
+      void saveCartoon(previous)
+      notify('Undone')
+    },
+    [notify],
+  )
+
+  const removeCartoon = useCallback(
+    (id: string) => {
+      const removed = cartoonsRef.current.find((cartoon) => cartoon.id === id)
       if (!removed) return
-      setScenes((previous) => previous.filter((scene) => scene.id !== id))
+      setCartoons((previous) => previous.filter((cartoon) => cartoon.id !== id))
       navigate('#/cartoons')
+      history.current.delete(id)
 
       deleteTimers.current.set(
         id,
         window.setTimeout(() => {
           deleteTimers.current.delete(id)
-          void deleteScene(id)
+          void deleteCartoon(id)
         }, 6000),
       )
 
       undoToast(
-        `${sceneTitle(removed)} deleted`,
+        `${removed.title.trim() || 'Cartoon'} deleted`,
         () => {
           const pending = deleteTimers.current.get(id)
           if (pending) window.clearTimeout(pending)
           deleteTimers.current.delete(id)
-          void saveScene(removed)
-          setScenes((previous) =>
-            previous.some((scene) => scene.id === id) ? previous : [removed, ...previous],
+          void saveCartoon(removed)
+          setCartoons((previous) =>
+            previous.some((cartoon) => cartoon.id === id) ? previous : [removed, ...previous],
           )
           notify('Cartoon is back')
         },
@@ -291,18 +335,18 @@ export default function App() {
       const stripped = removeCharacterFromProjects(previousProjects, id)
 
       // Cartoons lose the actors who no longer exist, so nothing dangles.
-      const previousScenes = scenesRef.current
+      const previousCartoons = cartoonsRef.current
       const remainingIds = charactersRef.current
         .filter((character) => character.id !== id)
         .map((character) => character.id)
-      const pruned = previousScenes.map((scene) => pruneScene(scene, remainingIds))
-      for (const [index, scene] of pruned.entries()) {
-        if (scene !== previousScenes[index]) void saveScene(scene)
+      const pruned = previousCartoons.map((cartoon) => pruneCartoon(cartoon, remainingIds))
+      for (const [index, cartoon] of pruned.entries()) {
+        if (cartoon !== previousCartoons[index]) void saveCartoon(cartoon)
       }
 
       setCharacters((previous) => previous.filter((character) => character.id !== id))
       setProjects(stripped)
-      setScenes(pruned)
+      setCartoons(pruned)
       for (const project of stripped) void saveProject(project)
 
       const undo = () => {
@@ -315,8 +359,8 @@ export default function App() {
         )
         setProjects(previousProjects)
         for (const project of previousProjects) void saveProject(project)
-        setScenes(previousScenes)
-        for (const scene of previousScenes) void saveScene(scene)
+        setCartoons(previousCartoons)
+        for (const cartoon of previousCartoons) void saveCartoon(cartoon)
         void saveCharacter(removed)
         notify(`${removed.name} is back`)
       }
@@ -418,10 +462,11 @@ export default function App() {
         const data = await readBackup(file)
         for (const project of data.projects) await saveProject(project)
         for (const character of data.characters) await saveCharacter(character)
-        for (const scene of data.scenes) await saveScene(scene)
+        // Backup v2 carries scenes; they are read as one-shot cartoons.
+        for (const cartoon of data.cartoons) await saveCartoon(cartoon)
         setProjects(data.projects)
         setCharacters(data.characters)
-        setScenes(data.scenes)
+        setCartoons(data.cartoons)
         if (data.author) {
           setAuthor(data.author)
           try {
@@ -461,7 +506,11 @@ export default function App() {
   const cartoonId = route.startsWith('#/cartoon/')
     ? decodeURIComponent(route.slice('#/cartoon/'.length)) || null
     : null
-  const cartoon = cartoonId ? scenes.find((item) => item.id === cartoonId) ?? null : null
+  const cartoon = cartoonId ? cartoons.find((item) => item.id === cartoonId) ?? null : null
+  const watchingId = route.startsWith('#/watch/')
+    ? decodeURIComponent(route.slice('#/watch/'.length)) || null
+    : null
+  const watching = watchingId ? cartoons.find((item) => item.id === watchingId) ?? null : null
   const view = route.startsWith('#/cast')
     ? 'cast'
     : route.startsWith('#/animate')
@@ -477,6 +526,9 @@ export default function App() {
   // Reading takes over the screen: no tabs, no editor chrome.
   if (reading) {
     return <Reader project={reading} characters={characters} author={author} />
+  }
+  if (watching) {
+    return <Watch cartoon={watching} characters={characters} />
   }
 
   return (
@@ -531,10 +583,17 @@ export default function App() {
         ) : cartoon ? (
           <CartoonEditor
             key={cartoon.id}
-            scene={cartoon}
+            cartoon={cartoon}
             characters={characters}
-            onChange={updateScene}
-            onDelete={() => removeScene(cartoon.id)}
+            onChange={(next) => {
+              pushHistory(cartoon)
+              updateCartoon(next)
+            }}
+            onCheckpoint={() => checkpointCartoon(cartoon.id)}
+            onDelete={() => removeCartoon(cartoon.id)}
+            onPlay={() => navigate(`#/watch/${cartoon.id}`)}
+            canUndo={(history.current.get(cartoon.id)?.past.length ?? 0) > 0}
+            onUndo={() => undoCartoon(cartoon.id)}
           />
         ) : view === 'cast' ? (
           <Cast characters={characters} onOpen={(id) => setSheet({ kind: 'character', id })} />
@@ -548,10 +607,11 @@ export default function App() {
           />
         ) : view === 'cartoons' ? (
           <Cartoons
-            scenes={scenes}
+            cartoons={cartoons}
             characters={characters}
-            onCreate={() => void createScene()}
+            onCreate={() => void createCartoon()}
             onOpen={(id) => navigate(`#/cartoon/${id}`)}
+            onPlay={(id) => navigate(`#/watch/${id}`)}
           />
         ) : (
           <Shelf
@@ -588,7 +648,7 @@ export default function App() {
           onAuthor={changeAuthor}
           projects={projects}
           characters={characters}
-          scenes={scenes}
+          cartoons={cartoons}
           onImport={(file) => void importBackup(file)}
           onNotify={notify}
           onClose={() => setSheet(null)}

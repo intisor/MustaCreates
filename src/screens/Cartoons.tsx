@@ -1,39 +1,62 @@
+import { useEffect, useRef } from 'react'
 import type { Character } from '../types'
-import type { Scene } from '../lib/scene'
-import { backgroundByName, sceneTitle } from '../lib/scene'
-import { pictureUrl } from '../lib/blobUrl'
+import type { Cartoon } from '../lib/cartoon'
+import { cartoonDuration, cartoonTitle, leadCharacterId, shotAt } from '../lib/cartoon'
+import { backgroundByName } from '../lib/scene'
 import { timeAgo } from '../lib/format'
+import { ActorAssets, type ActorAsset } from '../components/actorAssets'
+import { makeScratch, renderShot } from '../components/cartoonRender'
 
 type Props = {
-  scenes: Scene[]
+  cartoons: Cartoon[]
   characters: Character[]
   onCreate: () => void
   onOpen: (id: string) => void
+  onPlay: (id: string) => void
 }
 
 /**
- * The cartoon shelf: one card per scene, newest first.
+ * The cartoon shelf: one card per cartoon, newest first.
  *
- * A card previews the scene's own background and leading character, so a
- * half-finished cartoon is still recognisable at a glance. Cards are buttons,
- * so the whole card opens it; deleting lives inside the editor where there is
- * room to be sure.
+ * Each card is drawn by the real renderer, so what she sees is shot one — not a
+ * separate thumbnail design that can drift.
  */
-export default function Cartoons({ scenes, characters, onCreate, onOpen }: Props) {
-  const byId = new Map(characters.map((character) => [character.id, character]))
-  const sorted = [...scenes].sort((a, b) => b.updatedAt - a.updatedAt)
+export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPlay }: Props) {
+  const sorted = [...cartoons].sort((a, b) => b.updatedAt - a.updatedAt)
+  const assets = useRef(new ActorAssets())
+  const layouts = useRef(new Map<string, ActorAsset>())
+  const scratch = useRef<HTMLCanvasElement | null>(null)
 
-  return (
-    <section>
-      <div className="section-head">
-        <h1>Cartoons</h1>
-        <p>
-          Put your characters on a stage, give them a background and a motion, then let them talk.
-          Everything moves here.
-        </p>
-      </div>
+  useEffect(() => {
+    const bank = assets.current
+    return () => bank.dispose()
+  }, [])
 
-      {characters.length === 0 && (
+  useEffect(() => {
+    let alive = true
+    void Promise.all(
+      characters.map(async (character) => {
+        const asset = await assets.current.asset(character)
+        if (alive) layouts.current.set(character.id, asset)
+      }),
+    )
+    return () => {
+      alive = false
+    }
+  }, [characters])
+
+  const lookup = (characterId: string) => layouts.current.get(characterId)
+
+  if (characters.length === 0) {
+    return (
+      <section>
+        <div className="section-head">
+          <h1>Cartoons</h1>
+          <p>
+            Put your characters on a stage, give them a background and a motion, then let them
+            talk. Everything moves here.
+          </p>
+        </div>
         <div className="cartoon-blank">
           <span className="cartoon-blank-mark" aria-hidden="true">
             🎬
@@ -43,41 +66,55 @@ export default function Cartoons({ scenes, characters, onCreate, onOpen }: Props
             Make a character
           </a>
         </div>
-      )}
+      </section>
+    )
+  }
+
+  return (
+    <section>
+      <div className="section-head">
+        <h1>Cartoons</h1>
+        <p>
+          A cartoon is a few shots in a row. Put your cast on a stage, give them something to do,
+          and let them talk.
+        </p>
+      </div>
 
       <div className="cartoon-grid">
-        {sorted.map((scene) => {
-          const background = backgroundByName(scene.background)
-          const lead = scene.actors[0] ? byId.get(scene.actors[0].characterId) : undefined
-          const url = pictureUrl(lead ?? {})
-          return (
+        {sorted.map((cartoon) => (
+          <div key={cartoon.id} className="cartoon-card">
             <button
-              key={scene.id}
               type="button"
-              className="cartoon-card"
-              onClick={() => onOpen(scene.id)}
-              aria-label={`Open ${sceneTitle(scene)}`}
+              className="cartoon-open"
+              onClick={() => onOpen(cartoon.id)}
+              aria-label={`Open ${cartoonTitle(cartoon)}`}
             >
-              <span className="cartoon-preview" style={{ background: background.css }}>
-                {url ? (
-                  <img src={url} alt="" />
-                ) : (
-                  <span className="cartoon-preview-empty" aria-hidden="true">
-                    ✦
-                  </span>
-                )}
-                {scene.words.trim() && <span className="cartoon-preview-bubble">…</span>}
+              <span className="cartoon-preview">
+                <CartoonThumb
+                  cartoon={cartoon}
+                  lookup={lookup}
+                  scratch={scratch}
+                  lead={leadCharacterId(cartoon)}
+                />
               </span>
               <span className="story-meta">
-                <strong>{sceneTitle(scene)}</strong>
+                <strong>{cartoonTitle(cartoon)}</strong>
                 <span>
-                  {scene.actors.length} {scene.actors.length === 1 ? 'character' : 'characters'} ·{' '}
-                  {timeAgo(scene.updatedAt)}
+                  {cartoon.shots.length} {cartoon.shots.length === 1 ? 'shot' : 'shots'} ·{' '}
+                  {secondsOf(cartoon)} · {timeAgo(cartoon.updatedAt)}
                 </span>
               </span>
             </button>
-          )
-        })}
+            <button
+              type="button"
+              className="cartoon-play"
+              onClick={() => onPlay(cartoon.id)}
+              aria-label={`Play ${cartoonTitle(cartoon)}`}
+            >
+              ▶ Play
+            </button>
+          </div>
+        ))}
 
         <button className="cartoon-card new" onClick={onCreate}>
           <span className="new-plus">+</span>
@@ -86,9 +123,56 @@ export default function Cartoons({ scenes, characters, onCreate, onOpen }: Props
         </button>
       </div>
 
-      {sorted.length === 0 && characters.length > 0 && (
+      {sorted.length === 0 && (
         <p className="hint center">No cartoons yet. Tap “New cartoon” to put your cast on a stage.</p>
       )}
     </section>
+  )
+}
+
+function secondsOf(cartoon: Cartoon): string {
+  const seconds = Math.round(cartoonDuration(cartoon) / 100) / 10
+  return `${seconds}s`
+}
+
+type ThumbProps = {
+  cartoon: Cartoon
+  lookup: (characterId: string) => ActorAsset | undefined
+  scratch: { current: HTMLCanvasElement | null }
+  lead: string | null
+}
+
+function CartoonThumb({ cartoon, lookup, scratch, lead }: ThumbProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const first = shotAt(cartoon, 0)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const context = canvas?.getContext('2d')
+    if (!canvas || !context) return
+    if (!scratch.current) scratch.current = makeScratch()
+    const paint = () => {
+      context.setTransform(1, 0, 0, 1, 0, 0)
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      renderShot(context, canvas.width, first, lookup, scratch.current!, 0, { stagger: false })
+    }
+    paint()
+    const frame = window.requestAnimationFrame(paint)
+    const timer = window.setTimeout(paint, 220)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+    }
+  }, [first, lookup, scratch])
+
+  return (
+    <>
+      <canvas ref={canvasRef} width={320} height={320} aria-hidden="true" />
+      {!lead && (
+        <span className="cartoon-preview-empty" aria-hidden="true" style={{ background: backgroundByName(first.background).css }}>
+          ✦
+        </span>
+      )}
+    </>
   )
 }
