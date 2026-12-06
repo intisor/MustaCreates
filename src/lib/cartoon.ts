@@ -93,6 +93,11 @@ export function crowdScale(already: number): number {
 /**
  * Rows of the stage, nearest first. Each row's `xs` run from the middle outwards,
  * so a cast of two stands together in the centre instead of hugging the left edge.
+ *
+ * KNOWN BUG (see docs/next-steps.md §3): rows are 0.14–0.15 apart, but an actor's
+ * box is `0.94 * scale` tall, so at scale 0.52 the front row's head reaches y≈0.46
+ * and sits over row two's. Widening the spread to ~0.18 or shrinking back rows
+ * harder would fix it. Left as-is rather than half-fixed without a visual check.
  */
 const CROWD_ROWS: { y: number; xs: number[] }[] = [
   { y: 0.95, xs: [0.5, 0.28, 0.72, 0.14, 0.86] },
@@ -183,6 +188,10 @@ export function updateShot(cartoon: Cartoon, shotId: string, patch: Partial<Shot
  * `at` is where a finger dropped her. Without it she lands in the next free spot,
  * which is what "Add someone" does. Dropping is clamped, so a character can never
  * be parked half off the stage and lost.
+ *
+ * KNOWN BUG (see docs/next-steps.md §3): the caller clamps `y` to 0.2, but at scale
+ * 0.52 her box top is `y - 0.49`, so a drop near the top puts her head off-stage,
+ * exactly where bubbles sit. The clamp should come from the actor box instead.
  */
 export function addActor(
   cartoon: Cartoon,

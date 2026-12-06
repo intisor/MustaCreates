@@ -80,6 +80,10 @@ A cartoon is a `Cartoon` from `src/lib/cartoon.ts`: a title and a list of **shot
 A shot is a background, its actors, its lines and a hold time. See
 `docs/cartoons.md` for the model and `docs/next-steps.md` for what is still open.
 
+**Known open bugs** are recorded inline where the code is (search `KNOWN BUG`):
+crowd rows overlapping, and a scale-blind drop clamp that can put a head off-stage.
+Read them before touching `nextSpot` or the drop handlers.
+
 - One renderer (`src/components/cartoonRender.ts`) paints the editor stage, the
   filmstrip, the gallery and the player. Never add a second thumbnail path.
 - Bubble layout is pure (`layoutBubbles`) so overlap and overflow are unit tested

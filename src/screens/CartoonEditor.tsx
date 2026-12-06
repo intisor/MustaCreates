@@ -211,6 +211,7 @@ export default function CartoonEditor({
           setIncoming({
             characterId: carrying ?? '',
             x: Math.min(0.96, Math.max(0.04, (event.clientX - rect.left) / rect.width)),
+            // KNOWN BUG: 0.2 is scale-blind, so a big character dropped high loses her head
             y: Math.min(0.99, Math.max(0.2, (event.clientY - rect.top) / rect.height)),
           })
         }}
@@ -223,6 +224,7 @@ export default function CartoonEditor({
           dropActor(
             id,
             Math.min(0.96, Math.max(0.04, (event.clientX - rect.left) / rect.width)),
+            // See the dragOver note above: this clamp should depend on scale.
             Math.min(0.99, Math.max(0.2, (event.clientY - rect.top) / rect.height)),
           )
         }}

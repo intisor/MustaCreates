@@ -8,10 +8,15 @@ design record — for what is still open, see [`next-steps.md`](next-steps.md).
 The sections below are the original plan, in the present tense of when it was
 written.
 
-## 1. Why the current studio is a proof of concept
+## 1. Why the old studio was only a proof of concept
 
-The pieces are honest and tested, but the model is too small for what a 10-year-old
-actually wants: *to make a cartoon and show someone.*
+> **Historical note.** This section describes the studio *before* this plan was
+> built. It is kept because the reasoning is why the model changed. Every item in
+> the table below has since been addressed except sharing — see
+> [`next-steps.md`](next-steps.md).
+
+The pieces were honest and tested, but the model was too small for what a
+10-year-old actually wants: *to make a cartoon and show someone.*
 
 | # | Limit | Evidence |
 | --- | --- | --- |
