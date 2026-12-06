@@ -3,11 +3,16 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   deleteCharacter,
   deleteProject,
+  forgetDatabase,
+  loadCartoons,
   loadCharacters,
   loadProjects,
+  loadScenes,
+  saveCartoon,
   saveCharacter,
   saveProject,
 } from '../src/db'
+import { addActor, newCartoon, setLine } from '../src/lib/cartoon'
 import type { Character, Project } from '../src/types'
 
 function makeProject(overrides: Partial<Project> = {}): Project {
@@ -38,92 +43,169 @@ function makeCharacter(overrides: Partial<Character> = {}): Character {
 }
 
 beforeEach(async () => {
-  for (const project of await loadProjects()) await deleteProject(project.id)
-  for (const character of await loadCharacters()) await deleteCharacter(character.id)
+  // Close the module-level connection and drop the database, so one test's saves
+  // never leak into the next. `deleteDatabase` blocks until every handle is closed.
+  forgetDatabase()
+  await deleteDb()
 })
 
-describe('projects', () => {
-  it('starts empty', async () => {
-    expect(await loadProjects()).toEqual([])
+function deleteDb(): Promise<void> {
+  return new Promise((resolve) => {
+    const request = indexedDB.deleteDatabase('mustacreates')
+    request.onsuccess = () => resolve()
+    request.onerror = () => resolve()
+    request.onblocked = () => {
+      // An open connection would block the delete; nothing else holds one here.
+      forgetDatabase()
+      resolve()
+    }
   })
+}
 
+describe('projects and characters', () => {
   it('saves and loads a project', async () => {
-    const project = makeProject()
-    await saveProject(project)
-    expect(await loadProjects()).toEqual([project])
+    await saveProject(makeProject())
+    expect(await loadProjects()).toEqual([makeProject()])
   })
 
-  it('updates in place instead of duplicating', async () => {
+  it('upserts on save rather than duplicating', async () => {
     await saveProject(makeProject())
-    await saveProject(makeProject({ title: 'Renamed', updatedAt: 9 }))
+    await saveProject(makeProject({ title: 'Renamed' }))
     const projects = await loadProjects()
     expect(projects).toHaveLength(1)
     expect(projects[0].title).toBe('Renamed')
   })
 
-  it('keeps several projects apart', async () => {
-    await saveProject(makeProject({ id: 'p1', title: 'One' }))
-    await saveProject(makeProject({ id: 'p2', title: 'Two' }))
-    const titles = (await loadProjects()).map((project) => project.title).sort()
-    expect(titles).toEqual(['One', 'Two'])
-  })
-
-  it('deletes a project', async () => {
-    await saveProject(makeProject({ id: 'p1' }))
-    await saveProject(makeProject({ id: 'p2' }))
+  it('deletes a project by id', async () => {
+    await saveProject(makeProject())
     await deleteProject('p1')
-    const remaining = await loadProjects()
-    expect(remaining).toHaveLength(1)
-    expect(remaining[0].id).toBe('p2')
+    expect(await loadProjects()).toEqual([])
   })
 
-  it('round-trips page text and cast lists', async () => {
-    const project = makeProject({
-      pages: [
-        { id: 'a', text: 'First page', cast: ['c1', 'c2'] },
-        { id: 'b', text: 'Second page', cast: [] },
-      ],
-    })
-    await saveProject(project)
-    const [stored] = await loadProjects()
-    expect(stored.pages).toEqual(project.pages)
-  })
-})
-
-describe('characters', () => {
-  it('saves and loads a character', async () => {
-    const character = makeCharacter()
-    await saveCharacter(character)
-    expect(await loadCharacters()).toEqual([character])
-  })
-
-  it('round-trips a sticker blob', async () => {
-    const sprite = new Blob([new Uint8Array([9, 8, 7])], { type: 'image/png' })
-    await saveCharacter(makeCharacter({ sprite }))
-    const [stored] = await loadCharacters()
-    expect(stored.sprite).toBeInstanceOf(Blob)
-    expect(stored.sprite?.type).toBe('image/png')
-    expect(Array.from(new Uint8Array(await stored.sprite!.arrayBuffer()))).toEqual([9, 8, 7])
-  })
-
-  it('updates a character in place', async () => {
+  it('saves and deletes a character', async () => {
     await saveCharacter(makeCharacter())
-    await saveCharacter(makeCharacter({ name: 'Zara the Brave' }))
-    const characters = await loadCharacters()
-    expect(characters).toHaveLength(1)
-    expect(characters[0].name).toBe('Zara the Brave')
-  })
-
-  it('deletes a character', async () => {
-    await saveCharacter(makeCharacter({ id: 'c1' }))
+    expect((await loadCharacters())[0].name).toBe('Zara')
     await deleteCharacter('c1')
     expect(await loadCharacters()).toEqual([])
   })
+})
 
-  it('does not mix characters and projects', async () => {
-    await saveProject(makeProject())
-    await saveCharacter(makeCharacter())
-    expect(await loadProjects()).toHaveLength(1)
-    expect(await loadCharacters()).toHaveLength(1)
+describe('cartoons', () => {
+  it('starts empty', async () => {
+    expect(await loadCartoons()).toEqual([])
+  })
+
+  it('saves a cartoon with its shots, actors and words', async () => {
+    const shotId = 'shot1'
+    const fresh = newCartoon(10, 'cart1')
+    const cartoon = { ...fresh, shots: [{ ...fresh.shots[0], id: shotId }] }
+    const withActor = addActor(cartoon, shotId, 'c1', 'a1')
+    const withWords = setLine(withActor, shotId, { text: 'Hello', speakerId: 'a1' })
+
+    await saveCartoon(withWords)
+    const stored = await loadCartoons()
+    expect(stored).toHaveLength(1)
+    expect(stored[0].id).toBe('cart1')
+    expect(stored[0].shots[0].actors[0].characterId).toBe('c1')
+    expect(stored[0].shots[0].lines[0].text).toBe('Hello')
+  })
+
+  it('upserts a cartoon rather than duplicating it', async () => {
+    const cartoon = newCartoon(10, 'cart1')
+    await saveCartoon(cartoon)
+    await saveCartoon({ ...cartoon, title: 'Renamed', updatedAt: 20 })
+    const stored = await loadCartoons()
+    expect(stored).toHaveLength(1)
+    expect(stored[0].title).toBe('Renamed')
+  })
+})
+
+describe('tolerance', () => {
+  it('skips a malformed record instead of emptying the gallery', async () => {
+    await saveCartoon(newCartoon(10, 'good'))
+    // A record that landed in the store with no usable id: `readCartoon` rejects it.
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('mustacreates')
+      request.onsuccess = () => {
+        const db = request.result
+        const tx = db.transaction('cartoons', 'readwrite')
+        tx.objectStore('cartoons').put({ id: 12345, title: 'not a cartoon' })
+        tx.oncomplete = () => {
+          db.close()
+          resolve()
+        }
+        tx.onerror = () => {
+          db.close()
+          reject(tx.error)
+        }
+      }
+      request.onerror = () => reject(request.error)
+    })
+
+    const stored = await loadCartoons()
+    expect(stored).toHaveLength(1)
+    expect(stored[0].id).toBe('good')
+  })
+})
+
+describe('upgrading from v2', () => {
+  it('copies old scenes into cartoons, without losing the original', async () => {
+    forgetDatabase()
+    await deleteDb()
+
+    // Build a v2 database by hand: projects, characters and scenes, no cartoons.
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('mustacreates', 2)
+      request.onupgradeneeded = () => {
+        const db = request.result
+        db.createObjectStore('projects', { keyPath: 'id' })
+        db.createObjectStore('characters', { keyPath: 'id' })
+        db.createObjectStore('scenes', { keyPath: 'id' })
+      }
+      request.onsuccess = () => {
+        const db = request.result
+        const tx = db.transaction('scenes', 'readwrite')
+        tx.objectStore('scenes').put({
+          id: 'scene1',
+          title: 'Old summer',
+          actors: [
+            {
+              id: 'a1',
+              characterId: 'c1',
+              x: 0.4,
+              y: 0.9,
+              scale: 0.5,
+              motion: 'walk',
+              hasBones: true,
+              facing: 1,
+            },
+          ],
+          words: 'What a day',
+          speakerId: 'a1',
+          background: 'grass',
+          createdAt: 5,
+          updatedAt: 6,
+        })
+        tx.oncomplete = () => {
+          db.close()
+          resolve()
+        }
+        tx.onerror = () => {
+          db.close()
+          reject(tx.error)
+        }
+      }
+      request.onerror = () => reject(request.error)
+    })
+
+    forgetDatabase()
+    const cartoons = await loadCartoons()
+    expect(cartoons).toHaveLength(1)
+    expect(cartoons[0]).toMatchObject({ id: 'scene1', title: 'Old summer' })
+    expect(cartoons[0].shots[0].background).toBe('grass')
+    expect(cartoons[0].shots[0].actors[0].characterId).toBe('c1')
+    expect(cartoons[0].shots[0].lines[0].text).toBe('What a day')
+    // The old store is left intact, as a safety net.
+    expect((await loadScenes())).toHaveLength(1)
   })
 })

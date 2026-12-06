@@ -1,0 +1,674 @@
+/**
+ * A cartoon, in plain numbers.
+ *
+ * A cartoon is a short sequence of **shots**. One shot is a background, a few
+ * actors standing somewhere, one line of words and how long it holds. Playing the
+ * shots in order is the cartoon.
+ *
+ * Like `scene.ts`, everything here is deliberately tiny: ids, fractions and motion
+ * names, never pictures. The drawings live on the character, so a whole cartoon
+ * costs a few kilobytes and stays quick on a phone.
+ *
+ * Pure module: no DOM, no canvas, so all of it is unit tested in Node.
+ */
+
+import { motionByName, type MotionName } from './motions'
+import { backgroundByName, type BackgroundName } from './scene'
+
+export type Actor = {
+  id: string
+  characterId: string
+  /** Horizontal centre, 0 = left edge, 1 = right edge. */
+  x: number
+  /** Where the feet sit, 0 = top of the frame, 1 = the floor line. */
+  y: number
+  /** 1 fills a fair share of the frame. */
+  scale: number
+  /** Faces the other way — the cheapest way to make two actors look at each other. */
+  facing: 1 | -1
+  motion: MotionName
+}
+
+export type Line = {
+  id: string
+  /** The actor who says it, or null for a narrator box. */
+  speakerId: string | null
+  text: string
+}
+
+export type Shot = {
+  id: string
+  background: BackgroundName
+  actors: Actor[]
+  /** Stored as a list so a second line is additive, not a migration. */
+  lines: Line[]
+  /** How long the shot holds before the next one, in milliseconds. */
+  holdMs: number
+}
+
+export type Cartoon = {
+  id: string
+  title: string
+  /** Never empty: the editor always keeps at least one shot. */
+  shots: Shot[]
+  createdAt: number
+  updatedAt: number
+}
+
+/** Shorter than this and a shot flashes past; longer and it drags. */
+export const MIN_HOLD_MS = 600
+export const MAX_HOLD_MS = 12_000
+export const DEFAULT_HOLD_MS = 2600
+
+export const UNTITLED_CARTOON = 'My cartoon'
+
+export function cartoonTitle(cartoon: { title: string }): string {
+  return cartoon.title.trim() || UNTITLED_CARTOON
+}
+
+/** Keeps a value inside the frame. Used for every position that comes from a drag. */
+export function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value))
+}
+
+export function clampScale(value: number): number {
+  return Math.min(1.15, Math.max(0.22, value))
+}
+
+export function clampHold(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_HOLD_MS
+  return Math.min(MAX_HOLD_MS, Math.max(MIN_HOLD_MS, Math.round(value)))
+}
+
+/**
+ * How big a newcomer should be, given how busy the stage already is.
+ *
+ * A crowd is not a rack: one character fills the frame, but a dozen have to fit,
+ * so each arrival is a little smaller. She can always tap Size to grow someone.
+ */
+export function crowdScale(already: number): number {
+  return Math.min(0.52, Math.max(0.24, 0.52 - Math.max(0, already - 1) * 0.02))
+}
+
+/**
+ * Rows of the stage, nearest first. Each row's `xs` run from the middle outwards,
+ * so a cast of two stands together in the centre instead of hugging the left edge.
+ */
+const CROWD_ROWS: { y: number; xs: number[] }[] = [
+  { y: 0.95, xs: [0.5, 0.28, 0.72, 0.14, 0.86] },
+  { y: 0.8, xs: [0.38, 0.62, 0.22, 0.78, 0.5] },
+  { y: 0.65, xs: [0.5, 0.26, 0.74, 0.14, 0.86] },
+  { y: 0.51, xs: [0.38, 0.62, 0.22, 0.78, 0.5] },
+]
+
+/**
+ * Where a new actor goes when there is no finger to place under.
+ *
+ * The stage fills row by row from the front, which is how a group photo works:
+ * five in front, five behind, and so on. Past the last row the same spots are reused
+ * with a small sideways nudge, so even a cast of forty never lands exactly on top of
+ * somebody. The result is always clamped to the stage.
+ */
+export function nextSpot(actors: Actor[]): { x: number; y: number; scale: number } {
+  const index = actors.length
+  const scale = crowdScale(index)
+  const capacity = CROWD_ROWS.reduce((total, row) => total + row.xs.length, 0)
+  const row = CROWD_ROWS[Math.floor(index / 5) % CROWD_ROWS.length]
+  const xs = row.xs
+  const x = xs[index % xs.length]
+  // Beyond the seats, alternate the nudge so the crowd thickens instead of stacking.
+  const nudge = index >= capacity ? (index % 2 === 0 ? 0.025 : -0.025) : 0
+  return {
+    x: clamp01(x + nudge),
+    y: clamp01(row.y + (index >= capacity ? (index % 3 === 0 ? 0.02 : 0) : 0)),
+    scale,
+  }
+}
+
+export function newLine(text = '', speakerId: string | null = null, id = crypto.randomUUID()): Line {
+  return { id, speakerId, text }
+}
+
+export function newShot(now = 0, id = crypto.randomUUID()): Shot {
+  // `now` only exists so tests can freeze time; it is not stored on the shot.
+  void now
+  return {
+    id,
+    background: 'paper',
+    actors: [],
+    lines: [],
+    holdMs: DEFAULT_HOLD_MS,
+  }
+}
+
+export function newCartoon(now = Date.now(), id = crypto.randomUUID()): Cartoon {
+  return {
+    id,
+    title: '',
+    shots: [newShot(now)],
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
+/** A cartoon always has somewhere to stand, so pickers and stages never see an empty list. */
+export function ensureShots(cartoon: Cartoon): Cartoon {
+  if (cartoon.shots.length > 0) return cartoon
+  return { ...cartoon, shots: [newShot(), ...cartoon.shots] }
+}
+
+export function shotAt(cartoon: Cartoon, index: number): Shot {
+  return cartoon.shots[Math.min(cartoon.shots.length - 1, Math.max(0, index))] ?? newShot()
+}
+
+export function indexOfShot(cartoon: Cartoon, shotId: string): number {
+  return cartoon.shots.findIndex((shot) => shot.id === shotId)
+}
+
+/* ------------------------------------------------------------------ */
+/* Shot edits                                                          */
+/* ------------------------------------------------------------------ */
+
+export function updateShot(cartoon: Cartoon, shotId: string, patch: Partial<Shot>): Cartoon {
+  return {
+    ...cartoon,
+    shots: cartoon.shots.map((shot) => (shot.id === shotId ? { ...shot, ...patch } : shot)),
+    updatedAt: Date.now(),
+  }
+}
+
+/**
+ * Adds an actor for a character.
+ *
+ * `at` is where a finger dropped her. Without it she lands in the next free spot,
+ * which is what "Add someone" does. Dropping is clamped, so a character can never
+ * be parked half off the stage and lost.
+ */
+export function addActor(
+  cartoon: Cartoon,
+  shotId: string,
+  characterId: string,
+  id = crypto.randomUUID(),
+  at?: { x: number; y: number; scale?: number },
+): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  const fallback = nextSpot(shot.actors)
+  const actor: Actor = {
+    id,
+    characterId,
+    x: at ? clamp01(at.x) : fallback.x,
+    y: at ? clamp01(at.y) : fallback.y,
+    scale: at?.scale === undefined ? fallback.scale : clampScale(at.scale),
+    facing: 1,
+    // Motions are chosen by the renderer at paint time; `idle` is the safe default.
+    motion: 'idle',
+  }
+  return updateShot(cartoon, shotId, { actors: [...shot.actors, actor] })
+}
+
+/**
+ * Moves an actor to another shot, keeping her place on the stage.
+ *
+ * Dragging a character from one shot's filmstrip thumbnail to another is a natural
+ * thing to try, so the model supports it rather than making her add a copy.
+ */
+export function moveActorToShot(
+  cartoon: Cartoon,
+  fromShotId: string,
+  actorId: string,
+  toShotId: string,
+): Cartoon {
+  if (fromShotId === toShotId) return cartoon
+  const from = cartoon.shots.find((shot) => shot.id === fromShotId)
+  const to = cartoon.shots.find((shot) => shot.id === toShotId)
+  if (!from || !to) return cartoon
+  const actor = from.actors.find((item) => item.id === actorId)
+  if (!actor) return cartoon
+
+  return {
+    ...cartoon,
+    shots: cartoon.shots.map((shot) => {
+      if (shot.id === fromShotId) {
+        return {
+          ...shot,
+          actors: shot.actors.filter((item) => item.id !== actorId),
+          lines: shot.lines.map((line) =>
+            line.speakerId === actorId ? { ...line, speakerId: null } : line,
+          ),
+        }
+      }
+      if (shot.id === toShotId) {
+        // She keeps her size, but takes a free spot: arriving in somebody's arms
+        // would look like a bug, not a scene change.
+        const spot = nextSpot(shot.actors)
+        return {
+          ...shot,
+          actors: [...shot.actors, { ...actor, x: spot.x, y: spot.y, scale: spot.scale }],
+        }
+      }
+      return shot
+    }),
+    updatedAt: Date.now(),
+  }
+}
+
+/** Makes everybody in the shot repeat one action. The crowd's favourite button. */
+export function setAllMotions(cartoon: Cartoon, shotId: string, motion: MotionName): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  return updateShot(cartoon, shotId, {
+    actors: shot.actors.map((actor) => ({ ...actor, motion })),
+  })
+}
+
+export function moveActor(
+  cartoon: Cartoon,
+  shotId: string,
+  actorId: string,
+  patch: Partial<Actor>,
+): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  return updateShot(cartoon, shotId, {
+    actors: shot.actors.map((actor) =>
+      actor.id === actorId
+        ? {
+            ...actor,
+            ...patch,
+            x: patch.x === undefined ? actor.x : clamp01(patch.x),
+            y: patch.y === undefined ? actor.y : clamp01(patch.y),
+            scale: patch.scale === undefined ? actor.scale : clampScale(patch.scale),
+          }
+        : actor,
+    ),
+  })
+}
+
+export function removeActor(cartoon: Cartoon, shotId: string, actorId: string): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  return updateShot(cartoon, shotId, {
+    actors: shot.actors.filter((actor) => actor.id !== actorId),
+    // A removed actor must not keep talking from nowhere.
+    lines: shot.lines.map((line) =>
+      line.speakerId === actorId ? { ...line, speakerId: null } : line,
+    ),
+  })
+}
+
+/* ------------------------------------------------------------------ */
+/* Lines                                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Bubbles that actually have something to say, in order.
+ *
+ * A line with no words is not a bubble — it is usually a box she cleared and will
+ * fill in later. Keeping it out of rendering means the stage never shows an empty
+ * balloon.
+ */
+export function speakingLines(shot: Shot): Line[] {
+  return shot.lines.filter((line) => line.text.trim() !== '')
+}
+
+/** The first line, for the one-line editor and the filmstrip's speech mark. */
+export function mainLine(shot: Shot): Line | null {
+  return shot.lines[0] ?? null
+}
+
+export function lineText(shot: Shot): string {
+  return mainLine(shot)?.text.trim() ?? ''
+}
+
+/** Reads the words without the speaker, so an empty bubble is never a bubble. */
+export function shotWords(shot: Shot): string {
+  return shot.lines
+    .map((line) => line.text.trim())
+    .filter(Boolean)
+    .join('\n')
+}
+
+export function setLine(
+  cartoon: Cartoon,
+  shotId: string,
+  patch: Partial<Pick<Line, 'text' | 'speakerId'>>,
+): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  const existing = shot.lines[0]
+  const next: Line = existing
+    ? { ...existing, ...patch }
+    : newLine(patch.text ?? '', patch.speakerId ?? null)
+  // Keep it a list of one for now, so the shape is ready before the UI is.
+  const lines = [next, ...shot.lines.slice(1)].filter(
+    (line) => line.text.trim() !== '' || line.speakerId !== null,
+  )
+  return updateShot(cartoon, shotId, { lines })
+}
+
+/** Picks who says the words. Tapping the same actor twice clears the bubble. */
+export function toggleSpeaker(cartoon: Cartoon, shotId: string, actorId: string): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  const current = shot.lines[0]?.speakerId ?? null
+  return setLine(cartoon, shotId, { speakerId: current === actorId ? null : actorId })
+}
+
+/** Adds another bubble, and says who is talking in it. */
+export function addLine(
+  cartoon: Cartoon,
+  shotId: string,
+  speakerId: string | null,
+  text = '',
+  id = crypto.randomUUID(),
+): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  return updateShot(cartoon, shotId, {
+    lines: [...shot.lines, newLine(text, speakerId, id)],
+  })
+}
+
+/**
+ * Edits one bubble.
+ *
+ * A bubble with neither words nor a speaker is dropped, so an abandoned "+" does
+ * not clutter the shot.
+ */
+export function updateLine(
+  cartoon: Cartoon,
+  shotId: string,
+  lineId: string,
+  patch: Partial<Pick<Line, 'text' | 'speakerId'>>,
+): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  const touched = shot.lines.some((line) => line.id === lineId && patch.text !== undefined)
+  const lines = shot.lines
+    .map((line) => (line.id === lineId ? { ...line, ...patch } : line))
+    .filter((line) => line.text.trim() !== '' || line.speakerId !== null)
+  return updateShot(cartoon, shotId, {
+    lines,
+    // Typing the first words of an empty bubble should not also count as selecting
+    // it; the caller decides that, but the shot's timestamp should still move.
+    ...(touched ? {} : {}),
+  })
+}
+
+export function removeLine(cartoon: Cartoon, shotId: string, lineId: string): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  return updateShot(cartoon, shotId, {
+    lines: shot.lines.filter((line) => line.id !== lineId),
+  })
+}
+
+/* ------------------------------------------------------------------ */
+/* Shots                                                               */
+/* ------------------------------------------------------------------ */
+
+/** Adds an empty shot after `afterIndex`, and returns where it landed. */
+export function addShot(
+  cartoon: Cartoon,
+  afterIndex: number,
+  background: BackgroundName = 'paper',
+  id = crypto.randomUUID(),
+): { cartoon: Cartoon; index: number } {
+  const index = Math.min(cartoon.shots.length, Math.max(0, afterIndex + 1))
+  const shot = { ...newShot(), id, background }
+  const shots = [...cartoon.shots]
+  shots.splice(index, 0, shot)
+  return { cartoon: { ...cartoon, shots, updatedAt: Date.now() }, index }
+}
+
+/**
+ * The usual way a sequence grows: somewhere new happens.
+ * The copy keeps the cast and background, and clears the words, because a
+ * repeated line reads like a bug to a child.
+ */
+export function duplicateShot(
+  cartoon: Cartoon,
+  shotId: string,
+  id = crypto.randomUUID(),
+): { cartoon: Cartoon; index: number } {
+  const at = indexOfShot(cartoon, shotId)
+  if (at === -1) return { cartoon, index: 0 }
+  const source = cartoon.shots[at]
+  const copy: Shot = {
+    ...source,
+    id,
+    actors: source.actors.map((actor) => ({ ...actor, id: crypto.randomUUID() })),
+    lines: [],
+  }
+  const shots = [...cartoon.shots]
+  shots.splice(at + 1, 0, copy)
+  return { cartoon: { ...cartoon, shots, updatedAt: Date.now() }, index: at + 1 }
+}
+
+export function moveShot(cartoon: Cartoon, shotId: string, direction: -1 | 1): Cartoon {
+  const at = indexOfShot(cartoon, shotId)
+  const to = at + direction
+  if (at === -1 || to < 0 || to >= cartoon.shots.length) return cartoon
+  const shots = [...cartoon.shots]
+  const [moved] = shots.splice(at, 1)
+  shots.splice(to, 0, moved)
+  return { ...cartoon, shots, updatedAt: Date.now() }
+}
+
+export function removeShot(cartoon: Cartoon, shotId: string): Cartoon {
+  if (cartoon.shots.length <= 1) return cartoon
+  const shots = cartoon.shots.filter((shot) => shot.id !== shotId)
+  return ensureShots({ ...cartoon, shots, updatedAt: Date.now() })
+}
+
+/** Length of one shot on screen, in ms. */
+export function shotDuration(shot: Shot): number {
+  return clampHold(shot.holdMs)
+}
+
+export function cartoonDuration(cartoon: Cartoon): number {
+  return cartoon.shots.reduce((total, shot) => total + shotDuration(shot), 0)
+}
+
+/** Which shot is showing at `timeMs` into the cartoon. */
+export function shotAtTime(cartoon: Cartoon, timeMs: number): { shot: Shot; index: number; into: number } {
+  let cursor = 0
+  for (const [index, shot] of cartoon.shots.entries()) {
+    const length = shotDuration(shot)
+    if (timeMs < cursor + length) return { shot, index, into: Math.max(0, timeMs - cursor) }
+    cursor += length
+  }
+  const index = Math.max(0, cartoon.shots.length - 1)
+  return { shot: cartoon.shots[index] ?? newShot(), index, into: 0 }
+}
+
+/** Drops actors whose character was deleted, from every shot. */
+export function pruneCartoon(cartoon: Cartoon, characterIds: string[]): Cartoon {
+  const alive = new Set(characterIds)
+  let changed = false
+  const shots = cartoon.shots.map((shot) => {
+    const actors = shot.actors.filter((actor) => alive.has(actor.characterId))
+    if (actors.length === shot.actors.length) return shot
+    changed = true
+    const ids = new Set(actors.map((actor) => actor.id))
+    return {
+      ...shot,
+      actors,
+      lines: shot.lines.map((line) =>
+        line.speakerId && !ids.has(line.speakerId) ? { ...line, speakerId: null } : line,
+      ),
+    }
+  })
+  return changed ? { ...cartoon, shots, updatedAt: Date.now() } : cartoon
+}
+
+/** The drawing that best previews a cartoon: shot one, front-most actor. */
+export function leadCharacterId(cartoon: Cartoon): string | null {
+  const shot = cartoon.shots[0]
+  if (!shot || shot.actors.length === 0) return null
+  const front = [...shot.actors].sort((a, b) => a.y - b.y)
+  return front[front.length - 1]?.characterId ?? null
+}
+
+/* ------------------------------------------------------------------ */
+/* Reading                                                             */
+/* ------------------------------------------------------------------ */
+
+const MOTION_NAMES = new Set<string>([
+  'idle',
+  'walk',
+  'run',
+  'jump',
+  'dance',
+  'wave',
+  'spin',
+  'bob',
+  'float',
+  'sway',
+  'shiver',
+  'pop',
+  'grow',
+])
+
+function readMotion(name: unknown): MotionName {
+  const value = typeof name === 'string' ? name : ''
+  // `motionByName` knows every legal name and falls back to a whole-image motion.
+  return MOTION_NAMES.has(value) ? (value as MotionName) : motionByName(value as MotionName).name
+}
+
+function readActor(value: unknown): Actor | null {
+  if (!value || typeof value !== 'object') return null
+  const source = value as Record<string, unknown>
+  if (typeof source.id !== 'string' || typeof source.characterId !== 'string') return null
+  return {
+    id: source.id,
+    characterId: source.characterId,
+    x: Number.isFinite(source.x) ? clamp01(Number(source.x)) : 0.5,
+    y: Number.isFinite(source.y) ? clamp01(Number(source.y)) : 0.94,
+    scale: Number.isFinite(source.scale) ? clampScale(Number(source.scale)) : 0.52,
+    facing: source.facing === -1 ? -1 : 1,
+    motion: readMotion(source.motion),
+  }
+}
+
+function readLine(value: unknown): Line | null {
+  if (!value || typeof value !== 'object') return null
+  const source = value as Record<string, unknown>
+  if (typeof source.id !== 'string') return null
+  return {
+    id: source.id,
+    speakerId: typeof source.speakerId === 'string' ? source.speakerId : null,
+    text: typeof source.text === 'string' ? source.text : '',
+  }
+}
+
+export function readShot(value: unknown): Shot | null {
+  if (!value || typeof value !== 'object') return null
+  const source = value as Record<string, unknown>
+  if (typeof source.id !== 'string') return null
+
+  const actors: Actor[] = Array.isArray(source.actors)
+    ? (source.actors as unknown[])
+        .map((item) => readActor(item))
+        .filter((actor): actor is Actor => actor !== null)
+    : []
+
+  const lines: Line[] = Array.isArray(source.lines)
+    ? (source.lines as unknown[])
+        .map((item) => readLine(item))
+        .filter((line): line is Line => line !== null)
+    : []
+
+  const ids = new Set(actors.map((actor) => actor.id))
+
+  return {
+    id: source.id,
+    background: backgroundByName(source.background).name,
+    actors,
+    // A line whose speaker was deleted becomes a narrator box, not a dangling id.
+    lines: lines.map((line) =>
+      line.speakerId && !ids.has(line.speakerId) ? { ...line, speakerId: null } : line,
+    ),
+    holdMs: clampHold(Number(source.holdMs)),
+  }
+}
+
+/**
+ * Reads a stored cartoon defensively.
+ *
+ * Storage can hold an older or damaged object; a bad shot is skipped rather than
+ * thrown, and a cartoon with nothing readable becomes one empty shot, so one bad
+ * record cannot break the whole gallery.
+ */
+export function readCartoon(value: unknown): Cartoon | null {
+  if (!value || typeof value !== 'object') return null
+  const source = value as Record<string, unknown>
+  if (typeof source.id !== 'string') return null
+
+  const shots: Shot[] = Array.isArray(source.shots)
+    ? (source.shots as unknown[])
+        .map((item) => readShot(item))
+        .filter((shot): shot is Shot => shot !== null)
+    : []
+
+  return {
+    id: source.id,
+    title: typeof source.title === 'string' ? source.title : '',
+    shots: shots.length > 0 ? shots : [newShot()],
+    createdAt: Number(source.createdAt) || 0,
+    updatedAt: Number(source.updatedAt) || 0,
+  }
+}
+
+/**
+ * Turns the old one-shot scene into a cartoon, for the v3 storage upgrade and for
+ * restoring version 2 backups.
+ *
+ * The old `Scene` had a single background, a single bubble and a flat `hasBones`
+ * flag on each actor. Everything except `hasBones` maps straight across; the
+ * renderer reads bones from the character's own rig, so the flag is simply dropped.
+ */
+export function legacySceneToCartoon(value: unknown): Cartoon | null {
+  if (!value || typeof value !== 'object') return null
+  const source = value as Record<string, unknown>
+  if (typeof source.id !== 'string') return null
+
+  const actors: Actor[] = Array.isArray(source.actors)
+    ? (source.actors as unknown[])
+        .map((item) =>
+          readActor(
+            item && typeof item === 'object'
+              ? { ...(item as Record<string, unknown>), motion: (item as Record<string, unknown>).motion ?? 'bob' }
+              : item,
+          ),
+        )
+        .filter((actor): actor is Actor => actor !== null)
+    : []
+
+  const words = typeof source.words === 'string' ? source.words : ''
+  const speakerId =
+    typeof source.speakerId === 'string' && actors.some((actor) => actor.id === source.speakerId)
+      ? source.speakerId
+      : null
+
+  const createdAt = Number(source.createdAt) || 0
+  const shot = newShot(createdAt)
+  const lines = words.trim() ? [newLine(words, speakerId, crypto.randomUUID())] : []
+
+  return {
+    id: source.id,
+    title: typeof source.title === 'string' ? source.title : '',
+    shots: [
+      {
+        ...shot,
+        background: backgroundByName(source.background).name,
+        actors,
+        lines,
+        holdMs: DEFAULT_HOLD_MS,
+      },
+    ],
+    createdAt,
+    updatedAt: Number(source.updatedAt) || 0,
+  }
+}

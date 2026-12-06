@@ -1,0 +1,497 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_HOLD_MS,
+  MAX_HOLD_MS,
+  MIN_HOLD_MS,
+  UNTITLED_CARTOON,
+  addActor,
+  addShot,
+  cartoonDuration,
+  cartoonTitle,
+  clampHold,
+  duplicateShot,
+  ensureShots,
+  indexOfShot,
+  leadCharacterId,
+  legacySceneToCartoon,
+  moveActor,
+  moveShot,
+  newCartoon,
+  newShot,
+  nextSpot,
+  addLine,
+  crowdScale,
+  moveActorToShot,
+  removeLine,
+  setAllMotions,
+  speakingLines,
+  updateLine,
+  pruneCartoon,
+  readCartoon,
+  removeActor,
+  removeShot,
+  setLine,
+  shotAtTime,
+  shotWords,
+  toggleSpeaker,
+  updateShot,
+  type Cartoon,
+} from '../src/lib/cartoon'
+import { newScene } from '../src/lib/scene'
+
+function base(): Cartoon {
+  const cartoon = newCartoon(1000, 'cart1')
+  // A fixed shot id keeps the fixture comparable across calls.
+  return { ...cartoon, shots: [{ ...cartoon.shots[0], id: 'shot1' }] }
+}
+
+describe('newCartoon', () => {
+  it('starts with one empty shot and an editable title', () => {
+    const cartoon = base()
+    expect(cartoon.shots).toHaveLength(1)
+    expect(cartoon.shots[0].actors).toEqual([])
+    expect(cartoon.shots[0].lines).toEqual([])
+    expect(cartoon.shots[0].background).toBe('paper')
+    expect(cartoon.shots[0].holdMs).toBe(DEFAULT_HOLD_MS)
+    expect(cartoon.createdAt).toBe(1000)
+  })
+
+  it('never shows an unnamed cartoon as blank', () => {
+    expect(cartoonTitle({ title: '   ' })).toBe(UNTITLED_CARTOON)
+    expect(cartoonTitle({ title: ' Moon walk ' })).toBe('Moon walk')
+  })
+})
+
+describe('ensureShots', () => {
+  it('gives a shotless cartoon one empty shot', () => {
+    const empty = { ...base(), shots: [] }
+    expect(ensureShots(empty).shots).toHaveLength(1)
+  })
+
+  it('leaves a normal cartoon untouched, identity included', () => {
+    const cartoon = base()
+    expect(ensureShots(cartoon)).toBe(cartoon)
+  })
+})
+
+describe('addActor / moveActor / removeActor', () => {
+  it('places the first actor in the middle, standing on the floor', () => {
+    const cartoon = addActor(base(), base().shots[0].id, 'c1', 'a1')
+    const actor = cartoon.shots[0].actors[0]
+    expect(actor.x).toBe(0.5)
+    expect(actor.y).toBe(0.95)
+    expect(actor.scale).toBe(0.52)
+    expect(actor.facing).toBe(1)
+    expect(actor.motion).toBe('idle')
+    expect(actor.characterId).toBe('c1')
+  })
+
+  it('spreads later actors away from the middle', () => {
+    const shotId = base().shots[0].id
+    const one = addActor(base(), shotId, 'c1', 'a1')
+    const two = addActor(one, shotId, 'c2', 'a2')
+    expect(two.shots[0].actors[1].x).toBe(0.28)
+  })
+
+  it('drops a character exactly where the finger was', () => {
+    const shotId = base().shots[0].id
+    const cartoon = addActor(base(), shotId, 'c1', 'a1', { x: 0.12, y: 0.7 })
+    expect(cartoon.shots[0].actors[0]).toMatchObject({ x: 0.12, y: 0.7 })
+  })
+
+  it('never drops anyone off the stage', () => {
+    const shotId = base().shots[0].id
+    const cartoon = addActor(base(), shotId, 'c1', 'a1', { x: 3, y: -2 })
+    expect(cartoon.shots[0].actors[0]).toMatchObject({ x: 1, y: 0 })
+  })
+
+  it('keeps a crowd: a dozen actors all get a spot, and none of the first six collide', () => {
+    const shotId = base().shots[0].id
+    let cartoon = base()
+    for (let index = 0; index < 12; index += 1) {
+      cartoon = addActor(cartoon, shotId, `c${index}`, `a${index}`)
+    }
+    const actors = cartoon.shots[0].actors
+    expect(actors).toHaveLength(12)
+    // The first six are spread; after that, nobody is stacked exactly on top.
+    const firstSix = actors.slice(0, 6).map((actor) => actor.x)
+    expect(new Set(firstSix.map((x) => x.toFixed(2))).size).toBe(6)
+    expect(new Set(actors.map((actor) => `${actor.x.toFixed(2)}:${actor.y.toFixed(2)}`)).size).toBe(12)
+  })
+
+  it('fills the front row before starting a back row', () => {
+    const shotId = base().shots[0].id
+    let cartoon = base()
+    for (let index = 0; index < 10; index += 1) {
+      cartoon = addActor(cartoon, shotId, `c${index}`, `a${index}`)
+    }
+    const actors = cartoon.shots[0].actors
+    const front = actors.slice(0, 5).map((actor) => actor.y)
+    const back = actors.slice(5).map((actor) => actor.y)
+    expect(new Set(front)).toEqual(new Set([0.95]))
+    // The second row stands behind the first, so it is smaller and higher up.
+    expect(Math.max(...back)).toBeLessThan(Math.min(...front))
+    expect(actors[6].scale).toBeLessThan(actors[2].scale)
+  })
+
+  it('squeezes anybody in, even a cast of forty', () => {
+    const shotId = base().shots[0].id
+    let cartoon = base()
+    for (let index = 0; index < 40; index += 1) {
+      cartoon = addActor(cartoon, shotId, `c${index}`, `a${index}`)
+    }
+    const actors = cartoon.shots[0].actors
+    expect(new Set(actors.map((actor) => `${actor.x.toFixed(3)}:${actor.y.toFixed(3)}`)).size).toBe(40)
+    for (const actor of actors) {
+      expect(actor.x).toBeGreaterThanOrEqual(0)
+      expect(actor.x).toBeLessThanOrEqual(1)
+      expect(actor.scale).toBeGreaterThanOrEqual(0.24)
+    }
+  })
+
+  it('shrinks each newcomer so the crowd still fits', () => {
+    expect(crowdScale(0)).toBe(0.52)
+    expect(crowdScale(9)).toBeLessThan(crowdScale(1))
+    expect(crowdScale(99)).toBe(0.24)
+  })
+
+  it('clamps positions and sizes that come out of a drag', () => {
+    const shotId = base().shots[0].id
+    const cartoon = addActor(base(), shotId, 'c1', 'a1')
+    const far = moveActor(cartoon, shotId, 'a1', { x: 4, y: -2, scale: 9 })
+    expect(far.shots[0].actors[0]).toMatchObject({ x: 1, y: 0, scale: 1.15 })
+  })
+
+  it('taking an actor off the stage also frees the bubble', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1')
+    cartoon = setLine(cartoon, shotId, { text: 'Hi', speakerId: 'a1' })
+    cartoon = removeActor(cartoon, shotId, 'a1')
+    expect(cartoon.shots[0].actors).toHaveLength(0)
+    // A line with no speaker is a narrator box, so the words survive.
+    expect(cartoon.shots[0].lines[0].speakerId).toBeNull()
+    expect(cartoon.shots[0].lines[0].text).toBe('Hi')
+  })
+
+  it('ignores a shot that does not exist', () => {
+    const cartoon = base()
+    expect(addActor(cartoon, 'nope', 'c1')).toBe(cartoon)
+  })
+})
+
+describe('lines', () => {
+  it('an empty line leaves no bubble behind', () => {
+    const shotId = base().shots[0].id
+    const cartoon = setLine(base(), shotId, { text: '   ', speakerId: null })
+    expect(cartoon.shots[0].lines).toHaveLength(0)
+    expect(shotWords(cartoon.shots[0])).toBe('')
+  })
+
+  it('typing words then choosing a speaker keeps the words', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1')
+    cartoon = setLine(cartoon, shotId, { text: 'Look!' })
+    cartoon = toggleSpeaker(cartoon, shotId, 'a1')
+    expect(cartoon.shots[0].lines[0]).toMatchObject({ text: 'Look!', speakerId: 'a1' })
+  })
+
+  it('tapping the same speaker again makes it narration', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1')
+    cartoon = setLine(cartoon, shotId, { text: 'Look!', speakerId: 'a1' })
+    cartoon = toggleSpeaker(cartoon, shotId, 'a1')
+    expect(cartoon.shots[0].lines[0].speakerId).toBeNull()
+  })
+
+  it('holds many bubbles in one shot', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1')
+    cartoon = addActor(cartoon, shotId, 'c2', 'a2')
+    cartoon = addLine(cartoon, shotId, 'a1', 'After you!')
+    cartoon = addLine(cartoon, shotId, 'a2', 'No, after you!')
+    const lines = cartoon.shots[0].lines
+    expect(lines).toHaveLength(2)
+    expect(speakingLines(cartoon.shots[0])).toHaveLength(2)
+    // Each bubble can be edited on its own.
+    const edited = updateLine(cartoon, shotId, lines[1].id, { text: 'Ladies first!' })
+    expect(edited.shots[0].lines[1].text).toBe('Ladies first!')
+    expect(edited.shots[0].lines[0].text).toBe('After you!')
+  })
+
+  it('removing one bubble leaves the others alone', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addLine(base(), shotId, null, 'Once upon a time', 'l1')
+    cartoon = addLine(cartoon, shotId, null, 'The end', 'l2')
+    const left = removeLine(cartoon, shotId, 'l1')
+    expect(left.shots[0].lines.map((line) => line.text)).toEqual(['The end'])
+  })
+
+  it('an abandoned bubble with no words is not shown', () => {
+    const shotId = base().shots[0].id
+    const cartoon = addLine(base(), shotId, 'a1', '   ')
+    expect(speakingLines(cartoon.shots[0])).toHaveLength(0)
+  })
+
+  it('keeps every line that has words', () => {
+    const shotId = base().shots[0].id
+    const cartoon = setLine(base(), shotId, { text: 'One' })
+    const two = updateShot(cartoon, shotId, {
+      lines: [...cartoon.shots[0].lines, { id: 'l2', speakerId: null, text: 'Two' }],
+    })
+    expect(shotWords(two.shots[0])).toBe('One\nTwo')
+  })
+})
+
+describe('shots', () => {
+  it('adds a shot after the current one, and says where it landed', () => {
+    const first = base()
+    const { cartoon, index } = addShot(first, 0, 'night', 'shot2')
+    expect(index).toBe(1)
+    expect(cartoon.shots).toHaveLength(2)
+    expect(cartoon.shots[1]).toMatchObject({ id: 'shot2', background: 'night' })
+    expect(indexOfShot(cartoon, 'shot2')).toBe(1)
+  })
+
+  it('duplicates a shot with the cast, but without the words', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1')
+    cartoon = setLine(cartoon, shotId, { text: 'Hello', speakerId: 'a1' })
+    const { cartoon: copied, index } = duplicateShot(cartoon, shotId, 'shot2')
+    expect(index).toBe(1)
+    const copy = copied.shots[1]
+    expect(copy.actors).toHaveLength(1)
+    expect(copy.actors[0].characterId).toBe('c1')
+    // A repeated line looks like a bug, so the copy starts silent.
+    expect(copy.lines).toHaveLength(0)
+    // A copied actor gets its own id, so moving one does not move both.
+    expect(copy.actors[0].id).not.toBe(cartoon.shots[0].actors[0].id)
+  })
+
+  it('moves a shot left and right, and stops at the ends', () => {
+    const { cartoon } = addShot(base(), 0, 'paper', 'shot2')
+    const moved = moveShot(cartoon, 'shot2', -1)
+    expect(moved.shots[0].id).toBe('shot2')
+    expect(moveShot(moved, 'shot2', -1)).toBe(moved)
+    expect(moveShot(moved, 'shot2', 1).shots[1].id).toBe('shot2')
+  })
+
+  it('never deletes the last shot', () => {
+    const cartoon = base()
+    expect(removeShot(cartoon, cartoon.shots[0].id)).toBe(cartoon)
+  })
+
+  it('moves an actor to another shot without leaving a copy behind', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1')
+    const withSecond = addShot(cartoon, 0, 'paper', 'shot2').cartoon
+    const moved = moveActorToShot(withSecond, shotId, 'a1', 'shot2')
+    expect(moved.shots[0].actors).toHaveLength(0)
+    expect(moved.shots[1].actors).toHaveLength(1)
+    expect(moved.shots[1].actors[0].characterId).toBe('c1')
+  })
+
+  it('does not land a moved actor on top of somebody already in that shot', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1', { x: 0.5, y: 0.9 })
+    cartoon = addActor(cartoon, shotId, 'c2', 'a2', { x: 0.5, y: 0.9 })
+    const withSecond = addShot(cartoon, 0, 'paper', 'shot2').cartoon
+    const moved = moveActorToShot(withSecond, shotId, 'a2', 'shot2')
+    const arrival = moved.shots[1].actors[0]
+    expect(arrival.x).toBe(0.5)
+    expect(arrival.y).toBe(0.95)
+
+    // And if the destination is already full of one, she takes the next spot.
+    const there = moveActorToShot(moved, shotId, 'a1', 'shot2')
+    expect(there.shots[1].actors).toHaveLength(2)
+    expect(there.shots[1].actors[1].x).not.toBe(there.shots[1].actors[0].x)
+  })
+
+  it('keeps the speech bubbles of everyone left behind', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1')
+    cartoon = addLine(cartoon, shotId, 'a1', 'I am leaving')
+    const withSecond = addShot(cartoon, 0, 'paper', 'shot2').cartoon
+    const moved = moveActorToShot(withSecond, shotId, 'a1', 'shot2')
+    // The bubble stays but becomes a narrator box, rather than pointing at nobody.
+    expect(moved.shots[0].lines).toHaveLength(1)
+    expect(moved.shots[0].lines[0].speakerId).toBeNull()
+  })
+
+  it('"everyone dance" makes the whole crowd do it', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1')
+    cartoon = addActor(cartoon, shotId, 'c2', 'a2')
+    const dancing = setAllMotions(cartoon, shotId, 'dance')
+    expect(dancing.shots[0].actors.map((actor) => actor.motion)).toEqual(['dance', 'dance'])
+  })
+
+  it('deleting a shot keeps at least one behind', () => {
+    const { cartoon } = addShot(base(), 0, 'paper', 'shot2')
+    const left = removeShot(cartoon, 'shot2')
+    expect(left.shots).toHaveLength(1)
+    expect(left.shots[0].id).toBe(cartoon.shots[0].id)
+  })
+})
+
+describe('timing', () => {
+  it('clamps a hold to something watchable', () => {
+    expect(clampHold(0)).toBe(MIN_HOLD_MS)
+    expect(clampHold(99_999)).toBe(MAX_HOLD_MS)
+    expect(clampHold(Number.NaN)).toBe(DEFAULT_HOLD_MS)
+    expect(clampHold(2600.4)).toBe(2600)
+  })
+
+  it('adds the holds up to the length of the cartoon', () => {
+    let cartoon = base()
+    cartoon = updateShot(cartoon, cartoon.shots[0].id, { holdMs: 2000 })
+    cartoon = addShot(cartoon, 0, 'paper', 'shot2').cartoon
+    cartoon = updateShot(cartoon, 'shot2', { holdMs: 1500 })
+    expect(cartoonDuration(cartoon)).toBe(3500)
+  })
+
+  it('finds the shot showing at a moment', () => {
+    let cartoon = base()
+    cartoon = updateShot(cartoon, cartoon.shots[0].id, { holdMs: 1000 })
+    cartoon = addShot(cartoon, 0, 'paper', 'shot2').cartoon
+    cartoon = updateShot(cartoon, 'shot2', { holdMs: 1000 })
+
+    expect(shotAtTime(cartoon, 0).index).toBe(0)
+    expect(shotAtTime(cartoon, 999).index).toBe(0)
+    expect(shotAtTime(cartoon, 1000).index).toBe(1)
+    expect(shotAtTime(cartoon, 1200)).toMatchObject({ index: 1, into: 200 })
+    // Past the end, hold the last shot rather than flashing back to the start.
+    expect(shotAtTime(cartoon, 50_000).index).toBe(1)
+  })
+})
+
+describe('leadCharacterId', () => {
+  it('is null on an empty stage', () => {
+    expect(leadCharacterId(base())).toBeNull()
+  })
+
+  it('picks the front-most actor in the first shot', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'back', 'a1')
+    cartoon = addActor(cartoon, shotId, 'front', 'a2')
+    cartoon = moveActor(cartoon, shotId, 'a2', { y: 0.99 })
+    expect(leadCharacterId(cartoon)).toBe('front')
+  })
+})
+
+describe('pruneCartoon', () => {
+  it('removes a deleted character from every shot and frees their line', () => {
+    let cartoon = base()
+    const first = cartoon.shots[0].id
+    cartoon = addActor(cartoon, first, 'gone', 'a1')
+    cartoon = addActor(cartoon, first, 'stays', 'a2')
+    cartoon = setLine(cartoon, first, { text: 'Bye', speakerId: 'a1' })
+    const second = addShot(cartoon, 0, 'paper', 'shot2').cartoon
+    const withCopy = addActor(second, 'shot2', 'gone', 'a3')
+
+    const pruned = pruneCartoon(withCopy, ['stays'])
+    expect(pruned.shots[0].actors.map((actor) => actor.characterId)).toEqual(['stays'])
+    expect(pruned.shots[0].lines[0].speakerId).toBeNull()
+    expect(pruned.shots[1].actors).toHaveLength(0)
+  })
+
+  it('returns the same object when nothing changed', () => {
+    const cartoon = base()
+    expect(pruneCartoon(cartoon, ['anyone'])).toBe(cartoon)
+  })
+})
+
+describe('readCartoon', () => {
+  it('reads a well-formed cartoon back unchanged', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1')
+    cartoon = setLine(cartoon, shotId, { text: 'Hey', speakerId: 'a1' })
+    expect(readCartoon(JSON.parse(JSON.stringify(cartoon)))).toEqual(cartoon)
+  })
+
+  it('rejects things that are not cartoons', () => {
+    expect(readCartoon(null)).toBeNull()
+    expect(readCartoon('nope')).toBeNull()
+    expect(readCartoon({ title: 'no id' })).toBeNull()
+  })
+
+  it('skips a damaged shot instead of failing the cartoon', () => {
+    const cartoon = base()
+    const payload = {
+      id: 'cart1',
+      title: 'Mixed',
+      shots: [cartoon.shots[0], { broken: true }, null],
+    }
+    const read = readCartoon(payload)
+    expect(read?.shots).toHaveLength(1)
+  })
+
+  it('gives a cartoon with no readable shots one empty shot', () => {
+    const read = readCartoon({ id: 'cart1', title: 'Empty', shots: [{ broken: true }] })
+    expect(read?.shots).toHaveLength(1)
+    expect(read?.shots[0].actors).toEqual([])
+  })
+
+  it('repairs bad numbers and unknown backgrounds', () => {
+    const read = readCartoon({
+      id: 'cart1',
+      title: 'Wonky',
+      shots: [
+        {
+          id: 's1',
+          background: 'lava',
+          holdMs: 1,
+          actors: [{ id: 'a1', characterId: 'c1', x: 9, y: -1, scale: 20, motion: 'moonwalk' }],
+          lines: [{ id: 'l1', speakerId: 'ghost', text: 'boo' }],
+        },
+      ],
+    })
+    const shot = read!.shots[0]
+    expect(shot.background).toBe('paper')
+    expect(shot.holdMs).toBe(MIN_HOLD_MS)
+    expect(shot.actors[0]).toMatchObject({ x: 1, y: 0, scale: 1.15 })
+    expect(shot.lines[0].speakerId).toBeNull()
+  })
+})
+
+describe('legacySceneToCartoon', () => {
+  it('turns a one-shot scene into a one-shot cartoon', () => {
+    const scene = { ...newScene(50), title: 'Old cartoon', words: 'Hi there', speakerId: 'a1' }
+    scene.actors = [
+      {
+        id: 'a1',
+        characterId: 'c1',
+        x: 0.3,
+        y: 0.9,
+        scale: 0.6,
+        motion: 'walk',
+        hasBones: true,
+        facing: 1,
+      },
+    ]
+    scene.background = 'night'
+
+    const cartoon = legacySceneToCartoon(scene)
+    expect(cartoon?.id).toBe(scene.id)
+    expect(cartoon?.title).toBe('Old cartoon')
+    expect(cartoon?.shots).toHaveLength(1)
+    expect(cartoon?.shots[0].background).toBe('night')
+    expect(cartoon?.shots[0].actors[0]).toMatchObject({ characterId: 'c1', motion: 'walk' })
+    expect(cartoon?.shots[0].lines[0]).toMatchObject({ text: 'Hi there', speakerId: 'a1' })
+    expect(cartoon?.createdAt).toBe(50)
+  })
+
+  it('leaves a silent scene with no line, not an empty bubble', () => {
+    const cartoon = legacySceneToCartoon(newScene(1))
+    expect(cartoon?.shots[0].lines).toEqual([])
+  })
+
+  it('drops a speaker who is not on stage', () => {
+    const scene = { ...newScene(1), words: 'Who said that?', speakerId: 'missing' }
+    expect(legacySceneToCartoon(scene)?.shots[0].lines[0].speakerId).toBeNull()
+  })
+
+  it('rejects a record that cannot be a scene', () => {
+    expect(legacySceneToCartoon({ broken: true })).toBeNull()
+    expect(legacySceneToCartoon(undefined)).toBeNull()
+  })
+})

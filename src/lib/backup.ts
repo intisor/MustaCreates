@@ -1,14 +1,15 @@
 import type { Character, Project } from '../types'
-import { readScene, type Scene } from './scene'
+import { legacySceneToCartoon, readCartoon, type Cartoon } from './cartoon'
 
 const BACKUP_APP = 'MustaCreates'
 /**
- * 1: projects + characters. 2: cartoons (scenes) as well.
+ * 1: projects + characters. 2: cartoons as one-shot scenes. 3: cartoons as shots.
  *
- * Reading is deliberately tolerant of both, so a backup taken before cartoons
- * existed still restores, and one taken after can still be read by an older copy.
+ * Reading is deliberately tolerant of all three, so a backup taken before cartoons
+ * existed still restores, a v2 file becomes a one-shot cartoon, and one taken today
+ * can still be read by a copy of the app that only knows about scenes.
  */
-const BACKUP_VERSION = 2
+const BACKUP_VERSION = 3
 
 type StoredCharacter = Omit<Character, 'sprite' | 'pose'> & {
   sprite: string | null
@@ -22,13 +23,15 @@ type BackupFile = {
   author: string
   projects: Project[]
   characters: StoredCharacter[]
-  scenes?: Scene[]
+  cartoons?: Cartoon[]
+  /** v1 and v2 files only, kept in the type so reading stays honest about them. */
+  scenes?: unknown[]
 }
 
 export type BackupContents = {
   projects: Project[]
   characters: Character[]
-  scenes: Scene[]
+  cartoons: Cartoon[]
   author: string
 }
 
@@ -55,7 +58,7 @@ export async function createBackup(
   projects: Project[],
   characters: Character[],
   author: string,
-  scenes: Scene[] = [],
+  cartoons: Cartoon[] = [],
 ): Promise<Blob> {
   const payload: BackupFile = {
     app: BACKUP_APP,
@@ -70,9 +73,25 @@ export async function createBackup(
         pose: character.pose ? await toDataUrl(character.pose) : null,
       })),
     ),
-    scenes,
+    cartoons,
   }
   return new Blob([JSON.stringify(payload)], { type: 'application/json' })
+}
+
+function readCartoons(data: Partial<BackupFile>): Cartoon[] {
+  // A version 3 file: read the shots directly.
+  if (Array.isArray(data.cartoons)) {
+    return data.cartoons
+      .map((cartoon) => readCartoon(cartoon))
+      .filter((cartoon): cartoon is Cartoon => cartoon !== null)
+  }
+  // A version 1 or 2 file: old scenes become one-shot cartoons.
+  if (Array.isArray(data.scenes)) {
+    return data.scenes
+      .map((scene) => legacySceneToCartoon(scene))
+      .filter((cartoon): cartoon is Cartoon => cartoon !== null)
+  }
+  return []
 }
 
 export async function readBackup(file: { text: () => Promise<string> }): Promise<BackupContents> {
@@ -88,10 +107,8 @@ export async function readBackup(file: { text: () => Promise<string> }): Promise
   return {
     projects: data.projects as Project[],
     characters,
-    // A version 1 file simply has no cartoons; a damaged one is skipped, not fatal.
-    scenes: Array.isArray(data.scenes)
-      ? data.scenes.map((scene) => readScene(scene)).filter((scene): scene is Scene => scene !== null)
-      : [],
+    // One damaged cartoon is skipped, not fatal.
+    cartoons: readCartoons(data),
     author: typeof data.author === 'string' ? data.author : '',
   }
 }

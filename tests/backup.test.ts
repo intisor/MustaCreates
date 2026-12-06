@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createBackup, readBackup } from '../src/lib/backup'
-import { addActor, newScene } from '../src/lib/scene'
+import { addActor, newCartoon, setLine, type Cartoon } from '../src/lib/cartoon'
+import { addActor as addSceneActor, newScene } from '../src/lib/scene'
 import type { Character, Project } from '../src/types'
 
 const project: Project = {
@@ -26,8 +27,18 @@ const character: Character = {
 
 const asFile = (text: string) => ({ text: async () => text })
 
+function makeCartoon(): Cartoon {
+  const fresh = newCartoon(1, 'cart1')
+  const shotId = 'shot1'
+  const base = { ...fresh, title: 'Zara and the Moon', shots: [{ ...fresh.shots[0], id: shotId }] }
+  return setLine(addActor(base, shotId, 'c1', 'a1'), shotId, {
+    text: 'Hello, moon!',
+    speakerId: 'a1',
+  })
+}
+
 const scene = {
-  ...addActor(newScene(1), 'c1', true, 'a1'),
+  ...addSceneActor(newScene(1), 'c1', true, 'a1'),
   title: 'Zara and the Moon',
   words: 'Hello, moon!',
 }
@@ -38,7 +49,7 @@ describe('createBackup', () => {
     expect(blob.type).toBe('application/json')
     const parsed = JSON.parse(await blob.text())
     expect(parsed.app).toBe('MustaCreates')
-    expect(parsed.version).toBe(2)
+    expect(parsed.version).toBe(3)
     expect(parsed.projects).toHaveLength(1)
     expect(parsed.characters).toHaveLength(1)
   })
@@ -49,11 +60,13 @@ describe('createBackup', () => {
     expect(parsed.characters[0].sprite).toMatch(/^data:image\/png;base64,/)
   })
 
-  it('carries cartoons in the backup too', async () => {
-    const blob = await createBackup([], [], 'Mustaeenah', [scene])
+  it('carries cartoons, with their shots, in the backup too', async () => {
+    const blob = await createBackup([], [], 'Mustaeenah', [makeCartoon()])
     const parsed = JSON.parse(await blob.text())
-    expect(parsed.scenes).toHaveLength(1)
-    expect(parsed.scenes[0].title).toBe('Zara and the Moon')
+    expect(parsed.cartoons).toHaveLength(1)
+    expect(parsed.cartoons[0].title).toBe('Zara and the Moon')
+    expect(parsed.cartoons[0].shots[0].actors).toHaveLength(1)
+    expect(parsed.cartoons[0].shots[0].lines[0].text).toBe('Hello, moon!')
   })
 
   it('keeps sprite-less characters as null', async () => {
@@ -121,13 +134,13 @@ describe('readBackup', () => {
     expect(restored.projects).toEqual([project])
   })
 
-  it('restores cartoons with their actors and words', async () => {
-    const blob = await createBackup([], [], 'Mustaeenah', [scene])
+  it('restores cartoons with their shots', async () => {
+    const blob = await createBackup([], [], 'Mustaeenah', [makeCartoon()])
     const restored = await readBackup(asFile(await blob.text()))
-    expect(restored.scenes).toHaveLength(1)
-    expect(restored.scenes[0].title).toBe('Zara and the Moon')
-    expect(restored.scenes[0].words).toBe('Hello, moon!')
-    expect(restored.scenes[0].actors[0].characterId).toBe('c1')
+    expect(restored.cartoons).toHaveLength(1)
+    expect(restored.cartoons[0].title).toBe('Zara and the Moon')
+    expect(restored.cartoons[0].shots[0].lines[0].text).toBe('Hello, moon!')
+    expect(restored.cartoons[0].shots[0].actors[0].characterId).toBe('c1')
   })
 
   it('still restores a version 1 file, which had no cartoons', async () => {
@@ -138,18 +151,33 @@ describe('readBackup', () => {
       characters: [],
     })
     const restored = await readBackup(asFile(payload))
-    expect(restored.scenes).toEqual([])
+    expect(restored.cartoons).toEqual([])
     expect(restored.projects).toEqual([project])
+  })
+
+  it('turns a version 2 file of scenes into one-shot cartoons', async () => {
+    const payload = JSON.stringify({
+      app: 'MustaCreates',
+      version: 2,
+      projects: [],
+      characters: [],
+      scenes: [scene],
+    })
+    const restored = await readBackup(asFile(payload))
+    expect(restored.cartoons).toHaveLength(1)
+    expect(restored.cartoons[0].title).toBe('Zara and the Moon')
+    expect(restored.cartoons[0].shots[0].lines[0].text).toBe('Hello, moon!')
+    expect(restored.cartoons[0].shots[0].actors).toHaveLength(1)
   })
 
   it('skips a damaged cartoon instead of failing the restore', async () => {
     const payload = JSON.stringify({
       app: 'MustaCreates',
       projects: [],
-      scenes: [scene, { broken: true }, null],
+      cartoons: [makeCartoon(), { broken: true }, null],
     })
     const restored = await readBackup(asFile(payload))
-    expect(restored.scenes).toHaveLength(1)
-    expect(restored.scenes[0].id).toBe(scene.id)
+    expect(restored.cartoons).toHaveLength(1)
+    expect(restored.cartoons[0].id).toBe('cart1')
   })
 })
