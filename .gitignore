@@ -4,3 +4,9 @@ dev.log
 test-results
 playwright-report
 *.local
+artifacts
+*.tsbuildinfo
+.DS_Store
+download
+.freecode
+.freecode-source-ready
