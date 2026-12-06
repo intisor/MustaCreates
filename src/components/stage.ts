@@ -56,6 +56,60 @@ export function canvasPoint(layout: Layout, point: Vec): Vec {
 }
 
 /**
+ * The square an actor occupies on the stage, before it is drawn.
+ *
+ * `paintActor` places the actor's square so that `y` is where the feet sit; this is
+ * the same arithmetic, exposed so hit-testing and selection outlines agree with the
+ * pixels instead of guessing a body-shaped box.
+ */
+export function actorBox(options: {
+  stage: number
+  x: number
+  y: number
+  scale: number
+}): { left: number; top: number; size: number } {
+  const size = options.stage * options.scale
+  return {
+    left: options.stage * options.x - size / 2,
+    top: options.stage * options.y - size * 0.94,
+    size,
+  }
+}
+
+/** True when the point (in stage pixels) lands on the actor's visible drawing. */
+export function actorHit(
+  layout: Layout,
+  options: { stage: number; x: number; y: number; scale: number },
+  point: { x: number; y: number },
+): boolean {
+  const box = actorBox(options)
+  if (
+    point.x < box.left ||
+    point.x > box.left + box.size ||
+    point.y < box.top ||
+    point.y > box.top + box.size
+  ) {
+    return false
+  }
+  // Inside the square: check the drawing itself, so the empty corners of a square
+  // layout never steal a tap from the actor standing in front.
+  const bitmapX = Math.round(((point.x - box.left) / box.size) * layout.bitmap.width)
+  const bitmapY = Math.round(((point.y - box.top) / box.size) * layout.bitmap.height)
+  const scratch = document.createElement('canvas')
+  scratch.width = 1
+  scratch.height = 1
+  const probe = scratch.getContext('2d', { willReadFrequently: true })
+  if (!probe) return true
+  try {
+    probe.drawImage(layout.bitmap, bitmapX, bitmapY, 1, 1, 0, 0, 1, 1)
+    return probe.getImageData(0, 0, 1, 1).data[3] > 8
+  } catch {
+    // A drawing from another origin cannot be sampled; assume the square is the actor.
+    return true
+  }
+}
+
+/**
  * Draws one mesh triangle: solves the affine move from its texture triangle to
  * its posed position, then clips to that triangle and stamps the drawing.
  */

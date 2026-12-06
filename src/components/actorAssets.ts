@@ -1,64 +1,79 @@
 /**
  * The laid-out drawings a cartoon needs, built once and reused.
  *
- * A scene redraws every frame at 60 fps. Cutting out the drawing and building the
+ * A scene redraws every frame at 30 fps. Cutting out the drawing and building the
  * skinning mesh on each frame would melt a phone, so each character's layout is
  * created once, keyed by character *and* rig, and shared by every actor using her.
- * Object URLs for the still previews are cached the same way.
+ *
+ * The saved rig is used as-is. Fitting is only a fallback for a character that has
+ * no skeleton yet, and it never writes to storage — the animator owns that decision.
  */
 
 import type { Character } from '../types'
-import { DEFAULT_RIG, buildMesh, readRig, type Rig } from '../lib/rig'
+import { DEFAULT_RIG, buildMesh, fitRig, readRig, type Rig } from '../lib/rig'
 import { makeLayout, maskOfSprite, type Layout } from './stage'
-import { fitRig } from '../lib/rig'
 
 export type ActorAsset = {
   layout: Layout | null
   hasBones: boolean
+  /** True when the skeleton was fitted on the fly, not saved by her. */
+  fitted: boolean
+  /** The drawing's own pixels, used for hit-testing and selection outlines. */
+  bitmap: ImageBitmap | null
 }
 
-type Entry = ActorAsset & { bitmap: ImageBitmap | null }
+/** The on-stage rectangle of an actor, in stage pixels. Derived, never stored. */
+export type ActorRect = {
+  left: number
+  top: number
+  width: number
+  height: number
+}
 
 const keyOf = (character: Character, rig: Rig | null) =>
   `${character.id}:${rig ? 'rig:' + JSON.stringify(rig) : 'auto'}`
 
-/**
- * Reads the drawing, and either uses her saved skeleton or fits one in memory.
- *
- * Nothing is written to storage here: a fitted skeleton only becomes permanent
- * when she drags a bone or taps "Fit bones" in the animator.
- */
-export class ActorAssets {
-  private cache = new Map<string, Promise<Entry>>()
+/** Scene meshes are cheaper than the solo animator's: 7x9 is 132 triangles. */
+const SCENE_COLUMNS = 7
+const SCENE_ROWS = 9
 
-  asset(character: Character, rig: Rig | null): Promise<Entry> {
-    const key = keyOf(character, rig)
+export class ActorAssets {
+  private cache = new Map<string, Promise<ActorAsset>>()
+
+  asset(character: Character, rig?: Rig | null): Promise<ActorAsset> {
+    // Passing no rig means "use whatever she saved", which is the common case.
+    const chosen = rig === undefined ? readRig(character.rig) : readRig(rig)
+    const key = keyOf(character, chosen)
     const hit = this.cache.get(key)
     if (hit) return hit
 
-    const pending = this.build(character, rig)
+    const pending = this.build(character, chosen)
     this.cache.set(key, pending)
     return pending
   }
 
-  private async build(character: Character, rig: Rig | null): Promise<Entry> {
-    if (!character.sprite) return { layout: null, hasBones: false, bitmap: null }
+  private async build(character: Character, saved: Rig | null): Promise<ActorAsset> {
+    if (!character.sprite) {
+      return { layout: null, hasBones: false, fitted: false, bitmap: null }
+    }
     try {
       // A pose is the frame she framed in the animator, so it beats the flat
       // drawing — same rule the stories and the PDF use.
       const bitmap = await createImageBitmap(character.pose ?? character.sprite)
-      let resolved = readRig(rig)
-      if (!resolved && character.sprite) {
+      let resolved = saved
+      let fitted = false
+      if (!resolved) {
         const mask = await maskOfSprite(character.sprite)
         resolved = fitRig(mask)
+        fitted = Boolean(resolved)
       }
       const useBones = Boolean(resolved)
       const settled = resolved ?? DEFAULT_RIG
       const layout = makeLayout(bitmap, settled)
-      layout.mesh = buildMesh(settled)
-      return { layout, hasBones: useBones, bitmap }
+      layout.mesh = buildMesh(settled, SCENE_COLUMNS, SCENE_ROWS)
+      return { layout, hasBones: useBones, fitted, bitmap }
     } catch {
-      return { layout: null, hasBones: false, bitmap: null }
+      return { layout: null, hasBones: false, fitted: false, bitmap: null }
     }
   }
 
