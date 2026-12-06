@@ -1,0 +1,296 @@
+/**
+ * Drawing one posed drawing onto a canvas.
+ *
+ * Split out of `AnimStage` so the animator and "save this pose" use exactly the
+ * same render — the picture she saves is the picture she sees. Canvas lives
+ * here, never in `lib/` helpers.
+ */
+
+import {
+  JOINTS,
+  buildMesh,
+  skinMesh,
+  solveRig,
+  type Joint,
+  type Mask,
+  type Pose,
+  type Rig,
+  type SkinMesh,
+  type Vec,
+} from '../lib/rig'
+
+export const STAGE = 640
+const MARGIN = 0.06
+/** Triangles overlap slightly, otherwise hairlines of paper show at the seams. */
+const OVERLAP = 1.04
+
+export type Layout = {
+  bitmap: ImageBitmap
+  box: { x: number; y: number; width: number; height: number }
+  mesh: SkinMesh
+  /** Where each mesh vertex sits on the bitmap, for texturing. */
+  uvs: Vec[]
+  rig: Rig
+}
+
+export function makeLayout(bitmap: ImageBitmap, rig: Rig): Layout {
+  const span = STAGE * (1 - MARGIN * 2)
+  const scale = Math.min(span / bitmap.width, span / bitmap.height)
+  const width = bitmap.width * scale
+  const height = bitmap.height * scale
+  const mesh = buildMesh(rig)
+  return {
+    bitmap,
+    box: { x: (STAGE - width) / 2, y: (STAGE - height) / 2, width, height },
+    mesh,
+    uvs: mesh.rest.map((point) => ({ x: point.x * bitmap.width, y: point.y * bitmap.height })),
+    rig,
+  }
+}
+
+export function canvasPoint(layout: Layout, point: Vec): Vec {
+  return {
+    x: layout.box.x + point.x * layout.box.width,
+    y: layout.box.y + point.y * layout.box.height,
+  }
+}
+
+/**
+ * Draws one mesh triangle: solves the affine move from its texture triangle to
+ * its posed position, then clips to that triangle and stamps the drawing.
+ */
+function drawTriangle(
+  context: CanvasRenderingContext2D,
+  bitmap: ImageBitmap,
+  source: Vec[],
+  target: Vec[],
+  a: number,
+  b: number,
+  c: number,
+): void {
+  const p0 = source[a]
+  const p1 = source[b]
+  const p2 = source[c]
+
+  const centre = {
+    x: (target[a].x + target[b].x + target[c].x) / 3,
+    y: (target[a].y + target[b].y + target[c].y) / 3,
+  }
+  const grow = (point: Vec): Vec => ({
+    x: centre.x + (point.x - centre.x) * OVERLAP,
+    y: centre.y + (point.y - centre.y) * OVERLAP,
+  })
+  const q0 = grow(target[a])
+  const q1 = grow(target[b])
+  const q2 = grow(target[c])
+
+  const ux = p1.x - p0.x
+  const uy = p1.y - p0.y
+  const vx = p2.x - p0.x
+  const vy = p2.y - p0.y
+  const det = ux * vy - vx * uy
+  if (Math.abs(det) < 1e-9) return
+
+  const Ux = q1.x - q0.x
+  const Uy = q1.y - q0.y
+  const Vx = q2.x - q0.x
+  const Vy = q2.y - q0.y
+
+  const m00 = (Ux * vy - Vx * uy) / det
+  const m01 = (Vx * ux - Ux * vx) / det
+  const m10 = (Uy * vy - Vy * uy) / det
+  const m11 = (Vy * ux - Uy * vx) / det
+
+  context.save()
+  context.beginPath()
+  context.moveTo(q0.x, q0.y)
+  context.lineTo(q1.x, q1.y)
+  context.lineTo(q2.x, q2.y)
+  context.closePath()
+  context.clip()
+  context.setTransform(m00, m10, m01, m11, q0.x - (m00 * p0.x + m01 * p0.y), q0.y - (m10 * p0.x + m11 * p0.y))
+  context.drawImage(bitmap, 0, 0)
+  context.restore()
+}
+
+function drawBones(
+  context: CanvasRenderingContext2D,
+  layout: Layout,
+  posed: Rig,
+  active: Joint | null,
+): void {
+  const joints = {} as Record<Joint, Vec>
+  for (const joint of JOINTS) joints[joint] = canvasPoint(layout, posed[joint])
+
+  context.save()
+  context.setTransform(1, 0, 0, 1, 0, 0)
+  context.lineWidth = 2
+  context.strokeStyle = 'rgba(108, 77, 224, 0.9)'
+  for (const bone of [
+    ['hips', 'chest'],
+    ['chest', 'neck'],
+    ['neck', 'head'],
+    ['shoulderL', 'elbowL'],
+    ['elbowL', 'handL'],
+    ['shoulderR', 'elbowR'],
+    ['elbowR', 'handR'],
+    ['hips', 'kneeL'],
+    ['kneeL', 'footL'],
+    ['hips', 'kneeR'],
+    ['kneeR', 'footR'],
+    ['shoulderL', 'shoulderR'],
+  ] as [Joint, Joint][]) {
+    context.beginPath()
+    context.moveTo(joints[bone[0]].x, joints[bone[0]].y)
+    context.lineTo(joints[bone[1]].x, joints[bone[1]].y)
+    context.stroke()
+  }
+  for (const joint of JOINTS) {
+    context.beginPath()
+    context.arc(joints[joint].x, joints[joint].y, joint === active ? 11 : 6, 0, Math.PI * 2)
+    context.fillStyle = joint === active ? '#e04f2b' : '#fffdf8'
+    context.fill()
+    context.lineWidth = 2
+    context.strokeStyle = joint === active ? '#fffdf8' : 'rgba(108, 77, 224, 0.9)'
+    context.stroke()
+  }
+  context.restore()
+}
+
+/**
+ * Poses the rig, skins the mesh, and paints every triangle.
+ *
+ * `useBones: false` paints the flat drawing moved as one piece, which is what
+ * whole-image motions and bone-less drawings need.
+ */
+export function paintPose(
+  context: CanvasRenderingContext2D,
+  layout: Layout,
+  pose: Pose,
+  options: { useBones: boolean; showBones: boolean; active?: Joint | null },
+): void {
+  context.setTransform(1, 0, 0, 1, 0, 0)
+  context.clearRect(0, 0, STAGE, STAGE)
+
+  const posed = solveRig(layout.rig, pose)
+
+  if (!options.useBones) {    // No skeleton: draw the whole bitmap where the pose moved its box.
+    const origin = canvasPoint(layout, { x: 0, y: 0 })
+    const hips = canvasPoint(layout, posed.hips)
+    const restHips = canvasPoint(layout, layout.rig.hips)
+    const dx = hips.x - restHips.x
+    const dy = hips.y - restHips.y
+    const centreX = layout.box.x + layout.box.width / 2
+    const centreY = layout.box.y + layout.box.height / 2
+
+    context.save()
+    context.translate(centreX + dx, centreY + dy)
+    context.scale(pose.flip, pose.squash)
+    context.translate(-centreX, -centreY)
+    context.drawImage(layout.bitmap, origin.x, origin.y, layout.box.width, layout.box.height)
+    context.restore()
+    return
+  }
+
+  const skinned = skinMesh(layout.mesh, layout.rig, posed)
+  const points = skinned.map((point) => canvasPoint(layout, point))
+  for (const [a, b, c] of layout.mesh.triangles) {
+    drawTriangle(context, layout.bitmap, layout.uvs, points, a, b, c)
+  }
+  if (options.showBones) drawBones(context, layout, posed, options.active ?? null)
+}
+
+/** Renders the posed drawing to a flat PNG, transparent around the edges. */
+export async function poseToPng(layout: Layout, pose: Pose): Promise<Blob> {
+  const canvas = document.createElement('canvas')
+  canvas.width = STAGE
+  canvas.height = STAGE
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Canvas is not available')
+  paintPose(context, layout, pose, { useBones: true, showBones: false })
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+  if (!blob) throw new Error('Could not save the pose')
+  return blob
+}
+
+/**
+ * Builds a pointing-down layout, for a character sharing a stage.
+ *
+ * `paintPose` centres the drawing in a square and expects the canvas origin at 0,0,
+ * which is right for the solo animator but wrong for a scene: an actor has to stand
+ * at its own spot. Rather than fork the skinning code, the canvas is moved under it
+ * with a transform before painting.
+ */
+export function makeActorLayout(bitmap: ImageBitmap, rig: Rig): Layout {
+  return makeLayout(bitmap, rig)
+}
+
+/**
+ * Draws one actor onto a shared canvas.
+ *
+ * `paintPose` clears its canvas and sets absolute transforms per triangle, so an
+ * actor cannot be painted straight into a scene: it would erase the actors before
+ * it. Each actor is painted into one reused offscreen square and then stamped onto
+ * the scene, which keeps every bit of the skinning maths untouched.
+ *
+ * `x`/`y` are fractions of the stage and `y` is where the feet go, so every actor
+ * stands on the same floor no matter how big it is drawn.
+ */
+export function paintActor(
+  context: CanvasRenderingContext2D,
+  scratch: HTMLCanvasElement,
+  layout: Layout,
+  pose: Pose,
+  options: {
+    stage: number
+    x: number
+    y: number
+    scale: number
+    facing: 1 | -1
+    useBones: boolean
+  },
+): void {
+  const scratchContext = scratch.getContext('2d')
+  if (!scratchContext) return
+
+  paintPose(scratchContext, layout, pose, { useBones: options.useBones, showBones: false })
+
+  const size = options.stage * options.scale
+  const left = options.stage * options.x - size / 2
+  // 0.94 is where the feet sit inside the square stage layout.
+  const top = options.stage * options.y - size * 0.94
+
+  context.save()
+  context.translate(left, top)
+  context.scale(size / STAGE, size / STAGE)
+  if (options.facing === -1) {
+    // Mirror around the middle of the actor's own square, so it stays in place.
+    context.translate(STAGE, 0)
+    context.scale(-1, 1)
+  }
+  context.drawImage(scratch, 0, 0)
+  context.restore()
+}
+
+
+/**
+ * Reads a sprite into a small alpha mask for shape measuring.
+ *
+ * 160 px is plenty to find a head and feet, and keeps the scan cheap on a phone.
+ */
+export async function maskOfSprite(source: Blob, side = 160): Promise<Mask> {
+  const bitmap = await createImageBitmap(source)
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
+  const width = Math.max(1, Math.round(bitmap.width * scale))
+  const height = Math.max(1, Math.round(bitmap.height * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) throw new Error('Canvas is not available')
+  context.drawImage(bitmap, 0, 0, width, height)
+  bitmap.close()
+  const image = context.getImageData(0, 0, width, height)
+  return { data: image.data, width, height }
+}
+
