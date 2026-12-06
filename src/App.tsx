@@ -1,0 +1,623 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Character, Project } from './types'
+import type { Rig } from './lib/rig'
+import { newScene, pruneScene, sceneTitle, type Scene } from './lib/scene'
+import {
+  deleteCharacter,
+  deleteProject,
+  deleteScene,
+  loadCharacters,
+  loadProjects,
+  loadScenes,
+  saveCharacter,
+  saveProject,
+  saveScene,
+} from './db'
+import { navigate, useRoute } from './lib/router'
+import { downloadBlob, shareOrBundle } from './lib/files'
+import { readBackup } from './lib/backup'
+import { makeZip } from './lib/zip'
+import { newStoryPage, removeCharacterFromProjects } from './lib/pages'
+import { slugify } from './lib/slug'
+import { storyTitle } from './lib/title'
+import Shelf from './screens/Shelf'
+import Cartoons from './screens/Cartoons'
+import CartoonEditor from './screens/CartoonEditor'
+import Cast from './screens/Cast'
+import Reader from './screens/Reader'
+import Editor from './screens/Editor'
+import Animator from './screens/Animator'
+import CharacterSheet from './components/CharacterSheet'
+import SettingsSheet from './components/SettingsSheet'
+
+const AUTHOR_KEY = 'mustacreates:author'
+const DEFAULT_AUTHOR = 'Mustaeenah'
+
+function readAuthor(): string {
+  try {
+    return localStorage.getItem(AUTHOR_KEY) || DEFAULT_AUTHOR
+  } catch {
+    return DEFAULT_AUTHOR
+  }
+}
+
+type Sheet = null | { kind: 'settings' } | { kind: 'character'; id: string | null }
+
+export default function App() {
+  const route = useRoute()
+  const [projects, setProjects] = useState<Project[]>([])
+  const [characters, setCharacters] = useState<Character[]>([])
+  const [scenes, setScenes] = useState<Scene[]>([])
+  const [ready, setReady] = useState(false)
+  const [author, setAuthor] = useState(readAuthor)
+  const [sheet, setSheet] = useState<Sheet>(null)
+  const [busy, setBusy] = useState(false)
+  const [busyNote, setBusyNote] = useState('')
+  const [toast, setToast] = useState('')
+  const [undoAction, setUndoAction] = useState<{ label: string; run: () => void } | null>(null)
+  const [saveError, setSaveError] = useState('')
+  const [offline, setOffline] = useState(() => !navigator.onLine)
+  const [savedAt, setSavedAt] = useState(0)
+
+  const projectsRef = useRef<Project[]>([])
+  projectsRef.current = projects
+  const charactersRef = useRef<Character[]>([])
+  charactersRef.current = characters
+  const scenesRef = useRef<Scene[]>([])
+  scenesRef.current = scenes
+  const saveTimers = useRef(new Map<string, number>())
+  const toastTimer = useRef(0)
+
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      const [storedProjects, storedCharacters, storedScenes] = await Promise.all([
+        loadProjects(),
+        loadCharacters(),
+        loadScenes(),
+      ])
+      if (!alive) return
+      setProjects(storedProjects)
+      setCharacters(storedCharacters)
+      setScenes(storedScenes)
+      setReady(true)
+      if (navigator.storage?.persist) void navigator.storage.persist().catch(() => undefined)
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Offline is normal here (the app runs on a phone with no signal). The banner is
+  // reassurance, not an error: everything still saves locally.
+  useEffect(() => {
+    const online = () => setOffline(false)
+    const down = () => setOffline(true)
+    window.addEventListener('online', online)
+    window.addEventListener('offline', down)
+    return () => {
+      window.removeEventListener('online', online)
+      window.removeEventListener('offline', down)
+    }
+  }, [])
+
+  const flush = useCallback(() => {
+    for (const project of projectsRef.current) void saveProject(project)
+    for (const scene of scenesRef.current) void saveScene(scene)
+  }, [])
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [flush])
+
+  /** Pending hard deletes, so Undo can cancel them instead of racing them. */
+  const deleteTimers = useRef(new Map<string, number>())
+
+  const notify = useCallback((message: string) => {
+    setToast(message)
+    setUndoAction(null)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(''), 2800)
+  }, [])
+
+  /** A toast she can take back. The real delete is deferred, so nothing is lost. */
+  const undoToast = useCallback((message: string, undo: () => void, ms = 6000) => {
+    setToast(message)
+    setUndoAction({ label: 'Undo', run: undo })
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => {
+      setToast('')
+      setUndoAction(null)
+    }, ms)
+  }, [])
+
+  const updateProject = useCallback(
+    (project: Project) => {
+      setProjects((previous) => previous.map((item) => (item.id === project.id ? project : item)))
+      setSavedAt(Date.now())
+      const timers = saveTimers.current
+      const pending = timers.get(project.id)
+      if (pending) window.clearTimeout(pending)
+      timers.set(
+        project.id,
+        window.setTimeout(() => {
+          timers.delete(project.id)
+          // A full disk must not look like a successful save: she would keep typing
+          // into a story that never reaches storage.
+          void saveProject(project).catch(() => {
+            setSaveError('Your story is too big to save. Try removing a drawing.')
+          })
+        }, 350),
+      )
+    },
+    [],
+  )
+
+  const createProject = useCallback(async () => {
+    const now = Date.now()
+    const project: Project = {
+      id: crypto.randomUUID(),
+      title: '',
+      pages: [newStoryPage()],
+      coverCharacterId: characters[0]?.id ?? null,
+      createdAt: now,
+      updatedAt: now,
+    }
+    await saveProject(project)
+    setProjects((previous) => [project, ...previous])
+    navigate(`#/story/${project.id}`)
+  }, [characters])
+
+  const createScene = useCallback(async () => {
+    const scene = newScene()
+    await saveScene(scene)
+    setScenes((previous) => [scene, ...previous])
+    navigate(`#/cartoon/${scene.id}`)
+  }, [])
+
+  /**
+   * Deleting a story is deferred, like deleting a character: the words and drawings
+   * stay in storage until the toast expires, so "Undo" is real and not cosmetic.
+   */
+  const removeProject = useCallback(
+    (id: string) => {
+      const removed = projectsRef.current.find((project) => project.id === id)
+      if (!removed) return
+      setProjects((previous) => previous.filter((project) => project.id !== id))
+      navigate('#/')
+
+      deleteTimers.current.set(
+        id,
+        window.setTimeout(() => {
+          deleteTimers.current.delete(id)
+          void deleteProject(id)
+        }, 6000),
+      )
+
+      undoToast(
+        `${removed.title.trim() || 'Story'} deleted`,
+        () => {
+          const pending = deleteTimers.current.get(id)
+          if (pending) window.clearTimeout(pending)
+          deleteTimers.current.delete(id)
+          void saveProject(removed)
+          setProjects((previous) =>
+            previous.some((project) => project.id === id) ? previous : [removed, ...previous],
+          )
+          notify('Story is back')
+        },
+        8000,
+      )
+    },
+    [notify, undoToast],
+  )
+
+  /** Cartoons save themselves 350 ms after a change, like stories. */
+  const updateScene = useCallback((scene: Scene) => {
+    setScenes((previous) => previous.map((item) => (item.id === scene.id ? scene : item)))
+    setSavedAt(Date.now())
+    const timers = saveTimers.current
+    const pending = timers.get(scene.id)
+    if (pending) window.clearTimeout(pending)
+    timers.set(
+      scene.id,
+      window.setTimeout(() => {
+        timers.delete(scene.id)
+        void saveScene(scene).catch(() => {
+          setSaveError('This cartoon is too big to save.')
+        })
+      }, 350),
+    )
+  }, [])
+
+  const removeScene = useCallback(
+    (id: string) => {
+      const removed = scenesRef.current.find((scene) => scene.id === id)
+      if (!removed) return
+      setScenes((previous) => previous.filter((scene) => scene.id !== id))
+      navigate('#/cartoons')
+
+      deleteTimers.current.set(
+        id,
+        window.setTimeout(() => {
+          deleteTimers.current.delete(id)
+          void deleteScene(id)
+        }, 6000),
+      )
+
+      undoToast(
+        `${sceneTitle(removed)} deleted`,
+        () => {
+          const pending = deleteTimers.current.get(id)
+          if (pending) window.clearTimeout(pending)
+          deleteTimers.current.delete(id)
+          void saveScene(removed)
+          setScenes((previous) =>
+            previous.some((scene) => scene.id === id) ? previous : [removed, ...previous],
+          )
+          notify('Cartoon is back')
+        },
+        8000,
+      )
+    },
+    [notify, undoToast],
+  )
+
+  const upsertCharacter = useCallback(async (character: Character) => {
+    await saveCharacter(character)
+    setCharacters((previous) => {
+      const exists = previous.some((item) => item.id === character.id)
+      return exists
+        ? previous.map((item) => (item.id === character.id ? character : item))
+        : [...previous, character]
+    })
+    notify('Character saved')
+  }, [notify])
+
+  const removeCharacter = useCallback(
+    (id: string) => {
+      // Deferred so "Undo" is real: the data stays put until the toast expires.
+      const removed = charactersRef.current.find((item) => item.id === id)
+      if (!removed) return
+      const previousProjects = projectsRef.current
+      const stripped = removeCharacterFromProjects(previousProjects, id)
+
+      // Cartoons lose the actors who no longer exist, so nothing dangles.
+      const previousScenes = scenesRef.current
+      const remainingIds = charactersRef.current
+        .filter((character) => character.id !== id)
+        .map((character) => character.id)
+      const pruned = previousScenes.map((scene) => pruneScene(scene, remainingIds))
+      for (const [index, scene] of pruned.entries()) {
+        if (scene !== previousScenes[index]) void saveScene(scene)
+      }
+
+      setCharacters((previous) => previous.filter((character) => character.id !== id))
+      setProjects(stripped)
+      setScenes(pruned)
+      for (const project of stripped) void saveProject(project)
+
+      const undo = () => {
+        // Cancel the pending hard delete first, or it would remove her anyway.
+        const pending = deleteTimers.current.get(id)
+        if (pending) window.clearTimeout(pending)
+        deleteTimers.current.delete(id)
+        setCharacters((previous) =>
+          previous.some((item) => item.id === id) ? previous : [...previous, removed],
+        )
+        setProjects(previousProjects)
+        for (const project of previousProjects) void saveProject(project)
+        setScenes(previousScenes)
+        for (const scene of previousScenes) void saveScene(scene)
+        void saveCharacter(removed)
+        notify(`${removed.name} is back`)
+      }
+
+      deleteTimers.current.set(
+        id,
+        window.setTimeout(() => {
+          deleteTimers.current.delete(id)
+          void deleteCharacter(id)
+        }, 6000),
+      )
+      undoToast(`${removed.name} deleted`, undo)
+    },
+    [notify, undoToast],
+  )
+
+  /** Bones are saved quietly: she drags several dots while fitting a pose. */
+  const updateRig = useCallback(async (id: string, rig: Rig) => {
+    const current = charactersRef.current.find((item) => item.id === id)
+    if (!current) return
+    const next: Character = { ...current, rig, updatedAt: Date.now() }
+    const updated = charactersRef.current.map((item) => (item.id === id ? next : item))
+    charactersRef.current = updated
+    setCharacters(updated)
+    await saveCharacter(next)
+  }, [])
+
+  /** A saved pose becomes the character's picture inside stories and the PDF. */
+  const updatePose = useCallback(
+    async (id: string, pose: Blob) => {
+      const current = charactersRef.current.find((item) => item.id === id)
+      if (!current) return
+      const next: Character = { ...current, pose, updatedAt: Date.now() }
+      const updated = charactersRef.current.map((item) => (item.id === id ? next : item))
+      charactersRef.current = updated
+      setCharacters(updated)
+      await saveCharacter(next)
+      notify('Pose saved for your stories')
+    },
+    [notify],
+  )
+
+  const publish = useCallback(
+    async (project: Project) => {
+      setBusy(true)
+      try {
+        // Loaded on demand: the PDF engine is the heaviest part of the app.
+        const { exportStorybook } = await import('./lib/pdf')
+        const pdf = await exportStorybook(project, characters, author)
+        const filename = `${slugify(project.title)}-mustacreates.pdf`
+        downloadBlob(pdf, filename)
+        notify('Storybook saved as a PDF')
+      } catch {
+        notify("Couldn't make the PDF. Try again?")
+      } finally {
+        setBusy(false)
+      }
+    },
+    [author, characters, notify],
+  )
+
+  /**
+   * The picture-book export: one PNG per page, straight into the share sheet.
+   *
+   * A PDF on a shared phone is a grey document icon with no preview; pictures show
+   * up in WhatsApp and the gallery, and are the thing she actually wants to send.
+   */
+  const publishPictures = useCallback(
+    async (project: Project) => {
+      setBusy(true)
+      setBusyNote('')
+      try {
+        const { exportPagePictures } = await import('./components/pagePicture')
+        const pages = await exportPagePictures(project, characters, author, (done, total) => {
+          setBusyNote(done < total ? `Making picture ${done} of ${total}…` : 'Packing them up…')
+        })
+        const title = storyTitle(project)
+        const slug = slugify(project.title)
+        const bundle = await makeZip(pages.map((page) => ({ name: page.name, data: page.blob })))
+        const where = await shareOrBundle(
+          pages,
+          title,
+          { blob: bundle, filename: `${slug}-pictures.zip` },
+        )
+        notify(where === 'shared' ? 'Ready to share' : 'Pictures saved')
+      } catch {
+        notify("Couldn't make the pictures. Try again?")
+      } finally {
+        setBusy(false)
+        setBusyNote('')
+      }
+    },
+    [author, characters, notify],
+  )
+
+  const importBackup = useCallback(
+    async (file: File) => {
+      try {
+        const data = await readBackup(file)
+        for (const project of data.projects) await saveProject(project)
+        for (const character of data.characters) await saveCharacter(character)
+        for (const scene of data.scenes) await saveScene(scene)
+        setProjects(data.projects)
+        setCharacters(data.characters)
+        setScenes(data.scenes)
+        if (data.author) {
+          setAuthor(data.author)
+          try {
+            localStorage.setItem(AUTHOR_KEY, data.author)
+          } catch {
+            // storage may be unavailable
+          }
+        }
+        notify('Studio restored')
+      } catch (error) {
+        notify(error instanceof Error ? error.message : "That file didn't work")
+      }
+    },
+    [notify],
+  )
+
+  const changeAuthor = useCallback((value: string) => {
+    setAuthor(value)
+    try {
+      localStorage.setItem(AUTHOR_KEY, value)
+    } catch {
+      // storage may be unavailable
+    }
+  }, [])
+
+  const storyId = route.startsWith('#/story/')
+    ? decodeURIComponent(route.slice('#/story/'.length))
+    : null
+  const project = storyId ? projects.find((item) => item.id === storyId) ?? null : null
+  const readingId = route.startsWith('#/read/')
+    ? decodeURIComponent(route.slice('#/read/'.length))
+    : null
+  const reading = readingId ? projects.find((item) => item.id === readingId) ?? null : null
+  const animateId = route.startsWith('#/animate')
+    ? decodeURIComponent(route.slice('#/animate/'.length)) || null
+    : null
+  const cartoonId = route.startsWith('#/cartoon/')
+    ? decodeURIComponent(route.slice('#/cartoon/'.length)) || null
+    : null
+  const cartoon = cartoonId ? scenes.find((item) => item.id === cartoonId) ?? null : null
+  const view = route.startsWith('#/cast')
+    ? 'cast'
+    : route.startsWith('#/animate')
+      ? 'animate'
+      : route.startsWith('#/cartoons') || route.startsWith('#/cartoon/')
+        ? 'cartoons'
+        : 'stories'
+  const editingCharacter =
+    sheet?.kind === 'character' ? characters.find((item) => item.id === sheet.id) ?? null : null
+
+  if (!ready) return <div className="boot">Opening the studio…</div>
+
+  // Reading takes over the screen: no tabs, no editor chrome.
+  if (reading) {
+    return <Reader project={reading} characters={characters} author={author} />
+  }
+
+  return (
+    <div className={`app ${project || cartoon ? 'in-editor' : ''}`}>
+      <header className="topbar">
+        <a className="brand" href="#/">
+          <span className="mark" aria-hidden="true">
+            M
+          </span>
+          <span>
+            <span className="brand-name">MustaCreates</span>
+            <span className="brand-sub">cartoon studio</span>
+          </span>
+        </a>
+        <button
+          className="icon-btn"
+          onClick={() => setSheet({ kind: 'settings' })}
+          aria-label="Studio settings"
+        >
+          ⚙
+        </button>
+      </header>
+
+      {offline && (
+        <div className="banner banner-offline" role="status">
+          Offline — everything still saves on this phone.
+        </div>
+      )}
+      {saveError && (
+        <div className="banner banner-error" role="alert">
+          <span>{saveError}</span>
+          <button className="banner-close" onClick={() => setSaveError('')} aria-label="Dismiss">
+            ✕
+          </button>
+        </div>
+      )}
+
+      <main className="content">
+        {project ? (
+          <Editor
+            project={project}
+            characters={characters}
+            savedAt={savedAt}
+            busy={busy}
+            busyNote={busyNote}
+            onChange={updateProject}
+            onDelete={() => removeProject(project.id)}
+            onPublish={() => void publish(project)}
+            onPictures={() => void publishPictures(project)}
+            onUndo={(message, run) => undoToast(message, run)}
+          />
+        ) : cartoon ? (
+          <CartoonEditor
+            key={cartoon.id}
+            scene={cartoon}
+            characters={characters}
+            onChange={updateScene}
+            onDelete={() => removeScene(cartoon.id)}
+          />
+        ) : view === 'cast' ? (
+          <Cast characters={characters} onOpen={(id) => setSheet({ kind: 'character', id })} />
+        ) : view === 'animate' ? (
+          <Animator
+            characters={characters}
+            selectedId={animateId}
+            onSelect={(id) => navigate(`#/animate/${id}`)}
+            onRig={(id, rig) => void updateRig(id, rig)}
+            onPose={(id, pose) => void updatePose(id, pose)}
+          />
+        ) : view === 'cartoons' ? (
+          <Cartoons
+            scenes={scenes}
+            characters={characters}
+            onCreate={() => void createScene()}
+            onOpen={(id) => navigate(`#/cartoon/${id}`)}
+          />
+        ) : (
+          <Shelf
+            projects={projects}
+            characters={characters}
+            onCreate={() => void createProject()}
+            onNewCharacter={() => setSheet({ kind: 'character', id: null })}
+            onOpen={(id) => navigate(`#/story/${id}`)}
+            onRead={(id) => navigate(`#/read/${id}`)}
+          />
+        )}
+      </main>
+
+      {!project && !cartoon && (
+        <nav className="tabbar">
+          <a className={view === 'stories' ? 'on' : ''} href="#/">
+            Stories
+          </a>
+          <a className={view === 'cartoons' ? 'on' : ''} href="#/cartoons">
+            Cartoons
+          </a>
+          <a className={view === 'cast' ? 'on' : ''} href="#/cast">
+            Cast
+          </a>
+          <a className={view === 'animate' ? 'on' : ''} href="#/animate">
+            Animate
+          </a>
+        </nav>
+      )}
+
+      {sheet?.kind === 'settings' && (
+        <SettingsSheet
+          author={author}
+          onAuthor={changeAuthor}
+          projects={projects}
+          characters={characters}
+          scenes={scenes}
+          onImport={(file) => void importBackup(file)}
+          onNotify={notify}
+          onClose={() => setSheet(null)}
+        />
+      )}
+
+      {sheet?.kind === 'character' && (
+        <CharacterSheet
+          character={editingCharacter}
+          onClose={() => setSheet(null)}
+          onSave={(character) => void upsertCharacter(character)}
+          onDelete={(id) => void removeCharacter(id)}
+        />
+      )}
+
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast}</span>
+          {undoAction && (
+            <button
+              type="button"
+              className="toast-undo"
+              onClick={() => undoAction.run()}
+            >
+              {undoAction.label}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
