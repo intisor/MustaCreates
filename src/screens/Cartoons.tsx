@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Character } from '../types'
 import type { Cartoon } from '../lib/cartoon'
 import { cartoonDuration, cartoonTitle, leadCharacterId, shotAt } from '../lib/cartoon'
@@ -13,6 +13,8 @@ type Props = {
   onCreate: () => void
   onOpen: (id: string) => void
   onPlay: (id: string) => void
+  /** Deletes through App's deferred delete, so the Undo toast is real. */
+  onDelete: (id: string) => void
 }
 
 /**
@@ -21,8 +23,17 @@ type Props = {
  * Each card is drawn by the real renderer, so what she sees is shot one — not a
  * separate thumbnail design that can drift.
  */
-export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPlay }: Props) {
+export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPlay, onDelete }: Props) {
   const sorted = [...cartoons].sort((a, b) => b.updatedAt - a.updatedAt)
+  const [menuFor, setMenuFor] = useState<string | null>(null)
+
+  // A menu left open must not survive a tap somewhere else, or it looks stuck.
+  useEffect(() => {
+    if (!menuFor) return
+    const close = () => setMenuFor(null)
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [menuFor])
   const assets = useRef(new ActorAssets())
   const layouts = useRef(new Map<string, ActorAsset>())
   const scratch = useRef<HTMLCanvasElement | null>(null)
@@ -113,6 +124,38 @@ export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPla
             >
               ▶ Play
             </button>
+            <button
+              type="button"
+              className="cartoon-more"
+              aria-label={`More for ${cartoonTitle(cartoon)}`}
+              aria-expanded={menuFor === cartoon.id}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => setMenuFor(menuFor === cartoon.id ? null : cartoon.id)}
+            >
+              ⋯
+            </button>
+            {menuFor === cartoon.id && (
+              <div
+                className="cartoon-menu"
+                role="menu"
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <button type="button" role="menuitem" onClick={() => onOpen(cartoon.id)}>
+                  Open
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="danger"
+                  onClick={() => {
+                    setMenuFor(null)
+                    onDelete(cartoon.id)
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            )}
           </div>
         ))}
 

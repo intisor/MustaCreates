@@ -612,6 +612,7 @@ export default function App() {
             onCreate={() => void createCartoon()}
             onOpen={(id) => navigate(`#/cartoon/${id}`)}
             onPlay={(id) => navigate(`#/watch/${id}`)}
+            onDelete={removeCartoon}
           />
         ) : (
           <Shelf

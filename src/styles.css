@@ -2687,3 +2687,62 @@ button:active {
   font-size: 9px;
   font-weight: 850;
 }
+
+/* Gallery card menu: delete without opening the cartoon. */
+
+.cartoon-more {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 5;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink-soft);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cartoon-more[aria-expanded='true'] {
+  background: #fff;
+  color: var(--ink);
+}
+
+.cartoon-menu {
+  position: absolute;
+  right: 8px;
+  top: 42px;
+  z-index: 20;
+  display: grid;
+  min-width: 150px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--shadow-md);
+}
+
+.cartoon-menu button {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cartoon-menu button:hover {
+  background: #fff6f1;
+}
+
+.cartoon-menu button.danger {
+  color: var(--coral-deep);
+}
