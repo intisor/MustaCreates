@@ -165,6 +165,83 @@ export function newShot(now = 0, id = crypto.randomUUID()): Shot {
   }
 }
 
+/**
+ * A cartoon that already has something happening in it.
+ *
+ * An empty stage is the real reason a first cartoon stalls: she has a character,
+ * a background and thirteen motions, and no idea which to pick. Each starter is one
+ * tap and gives her a finished-looking scene she can then change.
+ *
+ * `cast` is the character ids to use, in order. Missing or extra ids are tolerated:
+ * a starter with no one to fill it still returns a valid, one-shot cartoon.
+ */
+export const STARTERS = [
+  { name: 'dance', label: 'Dance party', blurb: 'Everyone dances.' },
+  { name: 'chase', label: 'The chase', blurb: 'One runs, one follows.' },
+  { name: 'bedtime', label: 'Bedtime', blurb: 'A quiet night, one last word.' },
+  { name: 'meet', label: 'Hello!', blurb: 'Two friends spot each other.' },
+] as const
+
+export type StarterName = (typeof STARTERS)[number]['name']
+
+type StarterActor = { x: number; y: number; motion: MotionName; facing?: 1 | -1 }
+
+const STARTER_SHOTS: Record<StarterName, { background: BackgroundName; actors: StarterActor[]; text: string }> = {
+  dance: {
+    background: 'grass',
+    actors: [
+      { x: 0.34, y: 0.86, motion: 'dance' },
+      { x: 0.66, y: 0.88, motion: 'dance', facing: -1 },
+    ],
+    text: 'Everybody dance!',
+  },
+  chase: {
+    background: 'sea',
+    actors: [
+      { x: 0.3, y: 0.84, motion: 'run' },
+      { x: 0.72, y: 0.9, motion: 'walk', facing: -1 },
+    ],
+    text: 'Wait for me!',
+  },
+  bedtime: {
+    background: 'night',
+    actors: [{ x: 0.5, y: 0.9, motion: 'idle' }],
+    text: 'Goodnight, moon.',
+  },
+  meet: {
+    background: 'sky',
+    actors: [
+      { x: 0.3, y: 0.88, motion: 'wave' },
+      { x: 0.7, y: 0.88, motion: 'idle', facing: -1 },
+    ],
+    text: 'Hello!',
+  },
+}
+
+export function starterShots(name: StarterName, cast: string[], id: string = crypto.randomUUID()): Shot[] {
+  const plan = STARTER_SHOTS[name]
+  const actors: Actor[] = plan.actors
+    .map((spot, index) => ({ spot, characterId: cast[index] }))
+    .filter((entry): entry is { spot: StarterActor; characterId: string } => Boolean(entry.characterId))
+    .map(({ spot, characterId }) => {
+      const scale = crowdScale(0)
+      const placed = clampDropSpot(spot.x, spot.y, scale)
+      return {
+        id: crypto.randomUUID(),
+        characterId,
+        x: placed.x,
+        y: placed.y,
+        scale,
+        facing: spot.facing ?? 1,
+        motion: spot.motion,
+      }
+    })
+  const background = plan.background
+  const line: Line[] = actors.length > 0 ? [{ id: crypto.randomUUID(), speakerId: actors[0].id, text: plan.text }] : []
+  return [{ ...newShot(), id, background, actors, lines: line }]
+}
+
+/** A blank cartoon with an empty stage, used by tests and by a first run with no cast. */
 export function newCartoon(now = Date.now(), id = crypto.randomUUID()): Cartoon {
   return {
     id,
@@ -173,6 +250,22 @@ export function newCartoon(now = Date.now(), id = crypto.randomUUID()): Cartoon 
     createdAt: now,
     updatedAt: now,
   }
+}
+
+/**
+ * A new cartoon that is already alive.
+ *
+ * This is what "New cartoon" uses when there is a cast. With nobody to cast, it
+ * falls back to a blank stage — never a starter with invisible actors.
+ */
+export function starterCartoon(
+  starter: StarterName,
+  cast: string[],
+  now = Date.now(),
+  id = crypto.randomUUID(),
+): Cartoon {
+  if (cast.length === 0) return newCartoon(now, id)
+  return { ...newCartoon(now, id), shots: starterShots(starter, cast) }
 }
 
 /** A cartoon always has somewhere to stand, so pickers and stages never see an empty list. */
@@ -560,6 +653,39 @@ export function pruneCartoon(cartoon: Cartoon, characterIds: string[]): Cartoon 
     }
   })
   return changed ? { ...cartoon, shots, updatedAt: Date.now() } : cartoon
+}
+
+/**
+ * A name for a cartoon she never titled.
+ *
+ * Characters get a friendly name the moment they are drawn, but cartoons sat at
+ * "My cartoon" until she typed one, which made a shelf of good work all look
+ * anonymous. This borrows the same idea: say who is in it and where it happens.
+ *
+ * Only for showing. The stored title stays empty until she types one, so editing
+ * the title still starts from a clean box and her own words are never overwritten.
+ */
+/** How a background reads in a title: "at night", "in space", "in the meadow". */
+function placePhrase(name: unknown): string {
+  const background = backgroundByName(name)
+  // Blank paper is the default stage, not a setting worth naming.
+  if (background.name === 'paper') return ''
+  if (background.name === 'night') return 'at night'
+  if (background.name === 'space') return 'in space'
+  return `in the ${background.label.toLowerCase()}`
+}
+
+export function suggestedCartoonTitle(cartoon: Cartoon, names: string[]): string {
+  const typed = cartoon.title.trim()
+  if (typed) return typed
+  const shot = cartoon.shots[0]
+  // `names` is the displayed cast label, so a blank character still reads as Luna.
+  const lead = shot?.actors.map((_actor, index) => (names[index] ?? '').trim()).find(Boolean) ?? ''
+  const place = shot ? placePhrase(shot.background) : ''
+  if (lead && place) return `${lead} ${place}`
+  if (lead) return `${lead}'s cartoon`
+  if (place) return `A cartoon ${place}`
+  return UNTITLED_CARTOON
 }
 
 /** The drawing that best previews a cartoon: shot one, front-most actor. */

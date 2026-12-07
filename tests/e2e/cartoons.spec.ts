@@ -70,9 +70,10 @@ async function makeCartoon(page: Page, title: string) {
   await page.getByRole('button', { name: /New cartoon/ }).click()
   await expect(page.locator('canvas.cartoon-canvas')).toBeVisible()
   await page.getByLabel('Cartoon title').fill(title)
-  await page.getByRole('button', { name: /Add someone/ }).first().click()
-  await page.locator('.cast-chip').first().click()
+  // "New cartoon" now opens with the dance starter: her cast is already on stage.
   await expect.poll(() => stageInk(page), { timeout: 15_000 }).toBeGreaterThan(500)
+  // The lead is already selected, so her ring is waiting to be used.
+  await expect(page.locator('.actor-ring')).toHaveCount(1)
 }
 
 test('a cartoon is built on the stage and still there after a reload', async ({ page }) => {
@@ -235,11 +236,52 @@ test('a cartoon deletes from the gallery card menu, and Undo brings it back', as
   await expect(page.getByRole('button', { name: 'Open Moon Picnic' })).toBeVisible()
 })
 
+test('a new cartoon opens alive, and an empty stage offers a scene', async ({ page }) => {
+  await makeFigure(page)
+  await page.getByRole('link', { name: 'Cartoons' }).click()
+  await page.getByRole('button', { name: /New cartoon/ }).click()
+
+  // One tap from the gallery and there is already a scene: cast, background, words.
+  await expect.poll(() => stageInk(page), { timeout: 15_000 }).toBeGreaterThan(500)
+  await expect(page.locator('.actor-ring')).toHaveCount(1)
+  // The dance starter is on the meadow (the `grass` background).
+  await expect(page.getByRole('button', { name: 'Meadow' })).toHaveAttribute('aria-pressed', 'true')
+
+  // Emptying the stage brings the scene picks back, so she is never stuck.
+  await page.getByRole('button', { name: /Take .* off the stage/ }).click()
+  await expect(page.getByRole('group', { name: 'Start with a scene' })).toBeVisible()
+  await page.getByRole('button', { name: /The chase/ }).click()
+  await expect.poll(() => stageInk(page), { timeout: 15_000 }).toBeGreaterThan(500)
+  await expect(page.locator('.actor-ring')).toHaveCount(1)
+})
+
+test('drawing someone from the cartoons gallery comes straight back', async ({ page }) => {
+  await page.goto('/#/cartoons')
+  await expect(page.getByRole('link', { name: 'Draw someone' })).toBeVisible()
+  await page.getByRole('link', { name: 'Draw someone' }).click()
+
+  // The character sheet opens in place rather than sending her to find it.
+  await expect(page.locator('.sheet')).toBeVisible()
+  await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()
+  const canvas = page.locator('canvas.sketch-canvas')
+  await expect(canvas).toBeVisible()
+  const box = await canvas.boundingBox()
+  if (!box) throw new Error('the sketch canvas has no box')
+  await drawStroke(page, box, [0.5, 0.16], [0.5, 0.74])
+  await drawStroke(page, box, [0.34, 0.34], [0.66, 0.34])
+  await page.locator('.sketch-layer').getByRole('button', { name: 'Use this drawing' }).click()
+  await page.locator('.sheet').getByRole('button', { name: 'Save' }).click()
+
+  // Back where she started, with a cast to build a cartoon from.
+  await expect(page.getByRole('heading', { name: 'Cartoons' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /New cartoon/ })).toBeVisible()
+})
+
 test('an empty cartoon deletes, after confirming', async ({ page }) => {
   await page.goto('/#/cartoons')
   await expect(page.getByRole('heading', { name: 'Cartoons' })).toBeVisible()
 
   // With no cast at all, the gallery invites a character instead of a stage.
-  await expect(page.getByText('Cartoons need a cast')).toBeVisible()
+  await expect(page.getByText(/Cartoons need someone to star in them/)).toBeVisible()
   await expect(page.getByRole('button', { name: /New cartoon/ })).toHaveCount(0)
 })

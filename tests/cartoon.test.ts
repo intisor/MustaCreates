@@ -13,6 +13,10 @@ import {
   ensureShots,
   indexOfShot,
   leadCharacterId,
+  suggestedCartoonTitle,
+  starterCartoon,
+  starterShots,
+  STARTERS,
   legacySceneToCartoon,
   moveActor,
   moveShot,
@@ -427,6 +431,74 @@ describe('timing', () => {
     expect(shotAtTime(cartoon, 1200)).toMatchObject({ index: 1, into: 200 })
     // Past the end, hold the last shot rather than flashing back to the start.
     expect(shotAtTime(cartoon, 50_000).index).toBe(1)
+  })
+})
+
+describe('scene starters', () => {
+  it('casts her own characters and puts words in the first mouth', () => {
+    for (const starter of STARTERS) {
+      const shots = starterShots(starter.name, ['c1', 'c2'])
+      expect(shots).toHaveLength(1)
+      expect(shots[0].actors.length).toBeGreaterThan(0)
+      expect(shots[0].actors[0].characterId).toBe('c1')
+      expect(shots[0].lines[0]?.speakerId).toBe(shots[0].actors[0].id)
+      expect(shots[0].lines[0]?.text.trim()).not.toBe('')
+    }
+  })
+
+  it('never invents a character that is not in the cast', () => {
+    const shots = starterShots('chase', ['c1'])
+    expect(shots[0].actors).toHaveLength(1)
+    for (const actor of shots[0].actors) expect(actor.characterId).toBe('c1')
+  })
+
+  it('keeps every starter inside the stage', () => {
+    for (const starter of STARTERS) {
+      for (const actor of starterShots(starter.name, ['c1', 'c2'])[0].actors) {
+        expect(actor.y - ACTOR_BOX_HEIGHT * actor.scale).toBeGreaterThanOrEqual(-1e-9)
+        expect(actor.x).toBeGreaterThanOrEqual(0)
+        expect(actor.x).toBeLessThanOrEqual(1)
+      }
+    }
+  })
+
+  it('opens a new cartoon alive when there is a cast, blank when there is not', () => {
+    const alive = starterCartoon('dance', ['c1', 'c2'])
+    expect(alive.shots[0].actors.length).toBe(2)
+    const blank = starterCartoon('dance', [])
+    expect(blank.shots[0].actors).toHaveLength(0)
+  })
+})
+
+describe('suggestedCartoonTitle', () => {
+  it('keeps a title she typed', () => {
+    expect(suggestedCartoonTitle({ ...base(), title: '  Moon walk ' }, ['Zara'])).toBe('Moon walk')
+  })
+
+  it('names a blank cartoon after its lead and the place', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1')
+    cartoon = updateShot(cartoon, shotId, { background: 'grass' })
+    expect(suggestedCartoonTitle(cartoon, ['Zara'])).toBe('Zara in the meadow')
+    expect(suggestedCartoonTitle(updateShot(cartoon, shotId, { background: 'night' }), ['Zara'])).toBe(
+      'Zara at night',
+    )
+    expect(suggestedCartoonTitle(updateShot(cartoon, shotId, { background: 'space' }), ['Zara'])).toBe(
+      'Zara in space',
+    )
+  })
+
+  it('does not name the plain paper stage', () => {
+    const shotId = base().shots[0].id
+    const cartoon = addActor(base(), shotId, 'c1', 'a1')
+    expect(suggestedCartoonTitle(cartoon, ['Zara'])).toBe("Zara's cartoon")
+  })
+
+  it('skips a blank cast label and falls back when there is nobody', () => {
+    const shotId = base().shots[0].id
+    const withOne = addActor(base(), shotId, 'c1', 'a1')
+    expect(suggestedCartoonTitle(withOne, [''])).toBe(UNTITLED_CARTOON)
+    expect(suggestedCartoonTitle(base(), [])).toBe(UNTITLED_CARTOON)
   })
 })
 

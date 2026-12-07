@@ -3,7 +3,6 @@ import type { Character } from '../types'
 import {
   MAX_HOLD_MS,
   MIN_HOLD_MS,
-  UNTITLED_CARTOON,
   addActor,
   addLine,
   addShot,
@@ -19,6 +18,9 @@ import {
   removeActor,
   removeLine,
   removeShot,
+  STARTERS,
+  starterShots,
+  suggestedCartoonTitle,
   setAllMotions,
   speakingLines,
   updateLine,
@@ -51,6 +53,21 @@ type Drop = { characterId: string; x: number; y: number }
 const DRAG_TYPE = 'application/x-mustacreates-character'
 
 /**
+ * What each ring button does, said the way a six-year-old would need it.
+ *
+ * "Talk", "Size", "Turn" and "Bye" are clear to whoever built them and vague to
+ * everyone else — "Bye" especially reads like it deletes her for good. Each button
+ * now explains itself in one short line while the ring is open and nothing is
+ * selected. No new step, no tutorial.
+ */
+const RING_HELP: Record<'talk' | 'size' | 'turn' | 'bye', string> = {
+  talk: 'Talk — give her something to say.',
+  size: 'Size — make her bigger or smaller.',
+  turn: 'Turn — she faces the other way.',
+  bye: 'Bye — take her off this shot. Nothing is erased.',
+}
+
+/**
  * The studio, built around a crowded stage.
  *
  * The stage is the editor: drag somebody in from the cast tray, drag her around,
@@ -68,9 +85,16 @@ export default function CartoonEditor({
   onUndo,
 }: Props) {
   const [shotId, setShotId] = useState(() => cartoon.shots[0]?.id ?? '')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [editingLine, setEditingLine] = useState<string | null>(null)
+  // A starter cartoon arrives with someone on stage, so open on her ring rather
+  // than a stage that looks decorative until she works out she has to tap it.
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => cartoon.shots[0]?.actors[0]?.id ?? null,
+  )
+  const [editingLine, setEditingLine] = useState<string | null>(
+    () => cartoon.shots[0]?.lines[0]?.id ?? null,
+  )
   const [ring, setRing] = useState<'size' | null>(null)
+  const [helping, setHelping] = useState<'talk' | 'size' | 'turn' | 'bye' | null>(null)
   const [picking, setPicking] = useState(false)
   const [playing, setPlaying] = useState(true)
   const [confirming, setConfirming] = useState(false)
@@ -92,7 +116,10 @@ export default function CartoonEditor({
   }, [cartoon.shots, shotId])
 
   useEffect(() => {
-    if (!selected) setRing(null)
+    if (!selected) {
+      setRing(null)
+      setHelping(null)
+    }
   }, [selected])
 
   const change = (next: Cartoon) => {
@@ -110,6 +137,12 @@ export default function CartoonEditor({
     const same = shot.actors.filter((item) => item.characterId === actor?.characterId)
     return same.length > 1 ? `${base} ${same.findIndex((item) => item.id === actorId) + 1}` : base
   }
+
+  /** Her title if she typed one, otherwise a name from the cast and the place. */
+  const suggested = suggestedCartoonTitle(
+    cartoon,
+    shot ? shot.actors.map((actor) => nameOf(actor.id)) : [],
+  )
 
   /** Adds her where the finger is, and opens the words box: the flow she expects. */
   const dropActor = useCallback(
@@ -198,10 +231,17 @@ export default function CartoonEditor({
       <input
         className="title-input"
         value={cartoon.title}
-        placeholder={UNTITLED_CARTOON}
+        placeholder={suggested}
         aria-label="Cartoon title"
         onChange={(event) => change({ ...cartoon, title: event.target.value })}
       />
+      {!cartoon.title.trim() && (
+        // A placeholder alone would look like a name she chose. Say plainly that
+        // the title is a suggestion and that it can be typed over.
+        <p className="title-hint">
+          Called “{suggested}” for now — tap the name to change it.
+        </p>
+      )}
 
       <div
         className="cartoon-stage"
@@ -272,6 +312,7 @@ export default function CartoonEditor({
             <button
               type="button"
               className="ring-btn say"
+              onPointerDown={() => setHelping('talk')}
               onClick={() => {
                 const line = speakingLines(shot).find((item) => item.speakerId === selected.id)
                 if (line) {
@@ -290,6 +331,7 @@ export default function CartoonEditor({
               type="button"
               className="ring-btn size"
               aria-pressed={ring === 'size'}
+              onPointerDown={() => setHelping('size')}
               onClick={() => setRing(ring === 'size' ? null : 'size')}
             >
               ⤢<span>Size</span>
@@ -298,6 +340,7 @@ export default function CartoonEditor({
               type="button"
               className="ring-btn turn"
               aria-label={`Turn ${nameOf(selected.id)} around`}
+              onPointerDown={() => setHelping('turn')}
               onClick={() =>
                 change(
                   moveActor(cartoon, shot.id, selected.id, {
@@ -312,6 +355,7 @@ export default function CartoonEditor({
               type="button"
               className="ring-btn bye"
               aria-label={`Take ${nameOf(selected.id)} off the stage`}
+              onPointerDown={() => setHelping('bye')}
               onClick={() => {
                 change(removeActor(cartoon, shot.id, selected.id))
                 setSelectedId(null)
@@ -321,6 +365,11 @@ export default function CartoonEditor({
             >
               ✕<span>Bye</span>
             </button>
+            {helping && (
+              <p className="ring-hint" role="status" aria-live="polite">
+                {RING_HELP[helping]}
+              </p>
+            )}
           </div>
         )}
 
@@ -354,9 +403,43 @@ export default function CartoonEditor({
       </div>
 
       {shot.actors.length === 0 && (
-        <p className="hint center">
-          Drag a character from the tray onto the stage — or tap one to drop her in.
-        </p>
+        <div className="scene-block">
+          <p className="hint center">
+            Drag a character onto the stage, or start with a scene and change it.
+          </p>
+          {characters.length > 0 && (
+            <div className="scene-row" role="group" aria-label="Start with a scene">
+              {STARTERS.map((starter) => (
+                <button
+                  key={starter.name}
+                  type="button"
+                  className="scene-chip"
+                  onClick={() => {
+                    // One tap from an empty stage to a scene with her own cast in it.
+                    // Keep whoever she had picked if the new scene still has her, so
+                    // the ring does not vanish the moment it was being used.
+                    const cast = characters.map((character) => character.id)
+                    // Reuse the shot that is already open. A fresh id would read as
+                    // "the current shot was deleted", which resets the stage below her.
+                    const shots = starterShots(starter.name, cast, shot.id)
+                    const kept = shots
+                      .find((item) => item.id === shot.id)
+                      ?.actors.find((actor) => actor.id === selectedId)
+                    const lead = kept ?? shots[0].actors[0]
+                    change({ ...cartoon, shots })
+                    setSelectedId(lead?.id ?? null)
+                    setEditingLine(
+                      shots[0].lines.find((line) => line.speakerId === lead?.id)?.id ?? null,
+                    )
+                  }}
+                >
+                  <strong>{starter.label}</strong>
+                  <span>{starter.blurb}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       <div className="cast-tray" role="group" aria-label="Characters you can put on stage">

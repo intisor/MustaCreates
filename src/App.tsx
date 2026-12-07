@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Character, Project } from './types'
 import type { Rig } from './lib/rig'
-import { newCartoon, pruneCartoon, type Cartoon } from './lib/cartoon'
+import { newCartoon, pruneCartoon, starterCartoon, type Cartoon } from './lib/cartoon'
 import {
   deleteCartoon,
   deleteCharacter,
@@ -179,12 +179,20 @@ export default function App() {
     navigate(`#/story/${project.id}`)
   }, [characters])
 
+  /**
+   * A new cartoon opens with something already happening.
+   *
+   * An empty stage was where a first cartoon stalled: she had a cast and no idea
+   * what to do with it. With a cast, the dance starter fills the first shot; with
+   * nobody, it stays blank and the editor invites her to draw someone.
+   */
   const createCartoon = useCallback(async () => {
-    const cartoon = newCartoon()
+    const cast = characters.map((character) => character.id)
+    const cartoon = cast.length > 0 ? starterCartoon('dance', cast) : newCartoon()
     await saveCartoon(cartoon)
     setCartoons((previous) => [cartoon, ...previous])
     navigate(`#/cartoon/${cartoon.id}`)
-  }, [])
+  }, [characters])
 
   /**
    * Deleting a story is deferred, like deleting a character: the words and drawings
@@ -521,6 +529,17 @@ export default function App() {
   const editingCharacter =
     sheet?.kind === 'character' ? characters.find((item) => item.id === sheet.id) ?? null : null
 
+  // "Draw someone" from Cartoons: open the sheet inline, then come straight back
+  // here on save. The old path sent her to the Cast tab and left her to find her
+  // own way back, which is where a first cartoon died.
+  const [returnTo, setReturnTo] = useState<string | null>(null)
+  useEffect(() => {
+    if (route !== '#/cast/new') return
+    setReturnTo('#/cartoons')
+    setSheet({ kind: 'character', id: null })
+    navigate('#/cast')
+  }, [route])
+
   if (!ready) return <div className="boot">Opening the studio…</div>
 
   // Reading takes over the screen: no tabs, no editor chrome.
@@ -660,7 +679,14 @@ export default function App() {
         <CharacterSheet
           character={editingCharacter}
           onClose={() => setSheet(null)}
-          onSave={(character) => void upsertCharacter(character)}
+          onSave={(character) => {
+            void upsertCharacter(character)
+            if (returnTo) {
+              const back = returnTo
+              setReturnTo(null)
+              navigate(back)
+            }
+          }}
           onDelete={(id) => void removeCharacter(id)}
         />
       )}

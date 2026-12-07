@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Character } from '../types'
 import type { Cartoon } from '../lib/cartoon'
-import { cartoonDuration, cartoonTitle, leadCharacterId, shotAt } from '../lib/cartoon'
+import {
+  cartoonDuration,
+  leadCharacterId,
+  shotAt,
+  suggestedCartoonTitle,
+} from '../lib/cartoon'
+import { characterLabel } from '../lib/names'
 import { backgroundByName } from '../lib/scene'
 import { timeAgo } from '../lib/format'
 import { ActorAssets, type ActorAsset } from '../components/actorAssets'
@@ -25,6 +31,21 @@ type Props = {
  */
 export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPlay, onDelete }: Props) {
   const sorted = [...cartoons].sort((a, b) => b.updatedAt - a.updatedAt)
+  const byId = new Map(characters.map((character) => [character.id, character]))
+  /**
+   * What to call a cartoon on its card. A blank title borrows the cast and the
+   * place, so a shelf never reads as a row of "My cartoon".
+   */
+  const nameOf = (cartoon: Cartoon) => {
+    const shot = cartoon.shots[0]
+    const names = shot
+      ? shot.actors.map((actor, index) => {
+          const character = byId.get(actor.characterId)
+          return character ? characterLabel(character, index) : ''
+        })
+      : []
+    return suggestedCartoonTitle(cartoon, names)
+  }
   const [menuFor, setMenuFor] = useState<string | null>(null)
 
   // A menu left open must not survive a tap somewhere else, or it looks stuck.
@@ -72,9 +93,12 @@ export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPla
           <span className="cartoon-blank-mark" aria-hidden="true">
             🎬
           </span>
-          <p>Cartoons need a cast. Draw or photograph a character first, then come back here.</p>
-          <a className="btn btn-primary" href="#/cast">
-            Make a character
+          <p>
+            Cartoons need someone to star in them. Draw or photograph a character — you come
+            straight back here when she is saved.
+          </p>
+          <a className="btn btn-primary" href="#/cast/new">
+            Draw someone
           </a>
         </div>
       </section>
@@ -98,7 +122,7 @@ export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPla
               type="button"
               className="cartoon-open"
               onClick={() => onOpen(cartoon.id)}
-              aria-label={`Open ${cartoonTitle(cartoon)}`}
+              aria-label={`Open ${nameOf(cartoon)}`}
             >
               <span className="cartoon-preview">
                 <CartoonThumb
@@ -109,7 +133,7 @@ export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPla
                 />
               </span>
               <span className="story-meta">
-                <strong>{cartoonTitle(cartoon)}</strong>
+                <strong>{nameOf(cartoon)}</strong>
                 <span>
                   {cartoon.shots.length} {cartoon.shots.length === 1 ? 'shot' : 'shots'} ·{' '}
                   {secondsOf(cartoon)} · {timeAgo(cartoon.updatedAt)}
@@ -120,14 +144,14 @@ export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPla
               type="button"
               className="cartoon-play"
               onClick={() => onPlay(cartoon.id)}
-              aria-label={`Play ${cartoonTitle(cartoon)}`}
+              aria-label={`Play ${nameOf(cartoon)}`}
             >
               ▶ Play
             </button>
             <button
               type="button"
               className="cartoon-more"
-              aria-label={`More for ${cartoonTitle(cartoon)}`}
+              aria-label={`More for ${nameOf(cartoon)}`}
               aria-expanded={menuFor === cartoon.id}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => setMenuFor(menuFor === cartoon.id ? null : cartoon.id)}

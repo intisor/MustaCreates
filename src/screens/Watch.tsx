@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Character } from '../types'
 import type { Cartoon } from '../lib/cartoon'
-import { cartoonDuration, shotAtTime } from '../lib/cartoon'
+import { cartoonDuration, mainLine, shotAtTime } from '../lib/cartoon'
 import { ActorAssets } from '../components/actorAssets'
 import { makeScratch, renderCartoonFrame } from '../components/cartoonRender'
 import { navigate } from '../lib/router'
+import { useNarration } from '../hooks/useNarration'
 
 type Props = {
   cartoon: Cartoon
@@ -22,12 +23,17 @@ export default function Watch({ cartoon, characters }: Props) {
   const [playing, setPlaying] = useState(true)
   const [clock, setClock] = useState(0)
   const [ready, setReady] = useState(false)
+  const [readingAloud, setReadingAloud] = useState(false)
   const [ended, setEnded] = useState(false)
   const assets = useRef(new ActorAssets())
   const bank = useRef(new Map<string, Awaited<ReturnType<ActorAssets['asset']>>>())
 
   const total = Math.max(1, cartoonDuration(cartoon))
   const at = shotAtTime(cartoon, clock)
+  const narration = useNarration()
+  // The same device voice the story reader uses: no files, no network, works offline.
+  const words = mainLine(at.shot)?.text.trim() ?? ''
+  const [spoken, setSpoken] = useState(false)
 
   useEffect(() => {
     const banked = assets.current
@@ -78,7 +84,20 @@ export default function Watch({ cartoon, characters }: Props) {
     setClock(0)
     setEnded(false)
     setPlaying(true)
+    setSpoken(false)
+    narration.stop()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Say each shot's line once, as soon as the shot is on screen.
+  useEffect(() => {
+    if (!readingAloud || !ready) return
+    if (!words || spoken) return
+    setSpoken(true)
+    narration.speak(words)
+    // Only the line and the shot matter here, not every clock tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at.index, words, readingAloud, ready])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -119,6 +138,29 @@ export default function Watch({ cartoon, characters }: Props) {
           ✕
         </button>
         <span className="watch-title">{cartoon.title.trim() || 'My cartoon'}</span>
+        {narration.supported && (
+          <button
+            type="button"
+            className="watch-say"
+            aria-pressed={readingAloud}
+            aria-label={readingAloud ? 'Stop reading the words' : 'Read the words out loud'}
+            onClick={() => {
+              if (readingAloud) {
+                narration.stop()
+                setReadingAloud(false)
+                return
+              }
+              // Start from the words already on screen, then keep up with the shots.
+              setReadingAloud(true)
+              if (words) {
+                setSpoken(true)
+                narration.speak(words)
+              }
+            }}
+          >
+            {readingAloud ? '🔊' : '🔈'}
+          </button>
+        )}
         <button
           className="watch-play"
           aria-pressed={playing}

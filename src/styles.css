@@ -707,7 +707,17 @@ button:active {
 }
 
 .title-input::placeholder {
-  color: #cbb8a2;
+  /* A suggestion, not her words: readable, but clearly lighter than a real title. */
+  color: #bda78d;
+  font-style: italic;
+  font-weight: 700;
+}
+
+.title-hint {
+  margin: -2px 0 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-soft);
 }
 
 .editor-sub {
@@ -2017,6 +2027,32 @@ button:active {
   color: var(--coral-deep);
 }
 
+/*
+ * One short line from whichever ring button she is touching.
+ *
+ * Absolute, not a grid row: the ring is anchored by its bottom edge, so a hint that
+ * took up space would grow it upward and move the buttons out from under her finger
+ * between touch-down and touch-up — which swallowed the tap.
+ */
+.ring-hint {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: var(--shadow-sm);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--ink-soft);
+  /* It sits over her body, which is exactly where she is dragged from. */
+  pointer-events: none;
+}
+
 .size-pop {
   position: absolute;
   z-index: 7;
@@ -2430,6 +2466,24 @@ button:active {
   text-align: center;
 }
 
+.watch-say {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff8ef;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.watch-say[aria-pressed='true'] {
+  background: var(--coral);
+  border-color: var(--coral);
+}
+
 .watch-dots {
   display: flex;
   gap: 6px;
@@ -2745,4 +2799,48 @@ button:active {
 
 .cartoon-menu button.danger {
   color: var(--coral-deep);
+}
+
+/* ---------- Scene starters on an empty stage ---------- */
+
+.scene-block {
+  display: grid;
+  gap: 2px;
+  margin: -4px 0 12px;
+}
+
+.scene-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.scene-chip {
+  display: grid;
+  gap: 2px;
+  padding: 10px 11px;
+  border: 1.5px dashed #d8c9b6;
+  border-radius: 13px;
+  background: #fffdf8;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scene-chip strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.scene-chip span {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--ink-soft);
+}
+
+.scene-chip:active {
+  background: #fff1ea;
+  border-color: var(--coral);
+  border-style: solid;
 }
