@@ -57,6 +57,9 @@ test('the reader turns pages with the arrow keys and closes on Escape', async ({
   await page.getByRole('button', { name: 'Read Keys' }).click()
 
   const reader = page.locator('.reader')
+  // The key listener lives on the window and is attached when the reader mounts:
+  // press before that and the key lands on the shelf, which ignores it.
+  await expect(reader).toBeVisible()
   await page.keyboard.press('ArrowRight')
   await expect(reader.locator('.reader-progress')).toHaveText('2 / 4')
   await page.keyboard.press('ArrowLeft')

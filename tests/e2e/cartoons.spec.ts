@@ -38,7 +38,12 @@ async function makeFigure(page: Page, name = 'Zara') {
   await drawStroke(page, box, [0.5, 0.74], [0.58, 0.94])
 
   await page.locator('.sketch-layer').getByRole('button', { name: 'Use this drawing' }).click()
-  await page.locator('.sheet .field input').first().fill(name)
+  const nameField = page.locator('.sheet .field input').first()
+  // Accepting a drawing fills in a friendly name. Let that land before typing, or
+  // it overwrites the name we just typed.
+  await expect(nameField).not.toHaveValue('')
+  await nameField.fill(name)
+  await expect(nameField).toHaveValue(name)
   await page.locator('.sheet').getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('.sheet')).toHaveCount(0)
 }
@@ -77,9 +82,9 @@ test('a cartoon is built on the stage and still there after a reload', async ({ 
   await expect(page.getByRole('button', { name: /Turn Zara around/ })).toBeVisible()
 
   // Say something, and the bubble is painted on the stage itself.
-  await page.getByRole('button', { name: /^💬/ }).click()
-  await page.locator('.say-pop input').fill('Hello, moon!')
-  await expect(page.locator('.say-pop')).toContainText('Zara says')
+  await page.locator('.ring-btn.say').click()
+  await page.getByLabel('Words for Zara').fill('Hello, moon!')
+  await expect(page.locator('.line-card.open')).toContainText('Zara')
 
   // A background she can see through the stage's own style.
   await page.getByRole('button', { name: 'Night' }).click()
@@ -91,22 +96,26 @@ test('a cartoon is built on the stage and still there after a reload', async ({ 
   await stage.scrollIntoViewIfNeeded()
   const box = await stage.boundingBox()
   if (!box) throw new Error('the stage has no box')
-  const before = await page.evaluate(() => {
-    const ring = document.querySelector('.actor-ring') as HTMLElement | null
-    return ring ? Number.parseFloat(ring.style.left) : 100
-  })
-  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6)
+  const ringSpot = () =>
+    page.evaluate(() => {
+      const ring = document.querySelector('.actor-ring') as HTMLElement | null
+      if (!ring) return null
+      return { left: Number.parseFloat(ring.style.left), top: Number.parseFloat(ring.style.top) }
+    })
+  const before = await ringSpot()
+  if (!before) throw new Error('the ring is not showing')
+  // Grab her body, which sits below the ring: hit-testing is per drawn shape, so a
+  // press in the gap between head and shoulders grabs nothing.
+  const grabY = (before.top + 12) / 100
+  await page.mouse.move(box.x + box.width * (before.left / 100), box.y + box.height * grabY)
   await page.mouse.down()
-  await page.mouse.move(box.x + box.width * 0.28, box.y + box.height * 0.62, { steps: 10 })
+  await page.mouse.move(box.x + box.width * ((before.left - 20) / 100), box.y + box.height * grabY, {
+    steps: 10,
+  })
   await page.mouse.up()
   await expect
-    .poll(async () =>
-      page.evaluate(() => {
-        const ring = document.querySelector('.actor-ring') as HTMLElement | null
-        return ring ? Number.parseFloat(ring.style.left) : 100
-      }),
-    )
-    .toBeLessThan(before - 4)
+    .poll(async () => (await ringSpot())?.left ?? 100)
+    .toBeLessThan(before.left - 4)
 
   // Pausing freezes everyone at once.
   await page.getByRole('button', { name: 'Pause' }).click()
@@ -137,7 +146,7 @@ test('a second shot copies the cast, and plays in order', async ({ page }) => {
   await expect(page.locator('.shot-thumb')).toHaveCount(2)
 
   // The copy keeps the actor, so the second shot is not an empty stage.
-  await expect(page.getByRole('button', { name: 'Shot 2' })).toHaveAttribute('class', /cartoon|shot/)
+  await expect(page.getByRole('button', { name: 'Shot 2', exact: true })).toHaveClass(/shot-pick/)
   await expect.poll(() => stageInk(page), { timeout: 15_000 }).toBeGreaterThan(500)
 
   // Play takes over the whole screen and runs the film.
@@ -164,6 +173,66 @@ test('undo takes back a change, and a cartoon deletes with Undo offered', async 
   await page.getByRole('button', { name: 'Throw it away' }).click()
   await expect(page.getByText('Undo me deleted')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Open Undo me' })).toHaveCount(0)
+})
+
+test('a cartoon deletes from the gallery card menu, and Undo brings it back', async ({ page }) => {
+  await page.goto('/#/cartoons')
+  // Seed a character straight into the database: this test is about the gallery,
+  // not the sketch pad.
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 200
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#e8734a'
+    context.beginPath()
+    context.arc(100, 60, 40, 0, 7)
+    context.fill()
+    context.fillStyle = '#2f8f83'
+    context.fillRect(66, 96, 68, 72)
+    const sprite = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!), 'image/png'))
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open('mustacreates')
+      open.onsuccess = () => resolve(open.result)
+    })
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction('characters', 'readwrite')
+      tx.objectStore('characters').put({
+        id: 'c1',
+        name: 'Zara',
+        age: '',
+        powers: '',
+        fear: '',
+        notes: '',
+        sprite,
+        rig: null,
+        pose: null,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+      tx.oncomplete = () => resolve()
+    })
+    db.close()
+  })
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: /New cartoon/ }).click()
+  await page.getByLabel('Cartoon title').fill('Moon Picnic')
+  await page.getByRole('button', { name: /Add someone/ }).first().click()
+  await page.locator('.cast-chip').first().click()
+  await page.getByRole('button', { name: /All cartoons/ }).click()
+  await expect(page.getByRole('button', { name: 'Open Moon Picnic' })).toBeVisible()
+
+  // The card menu opens without opening the cartoon.
+  await page.getByRole('button', { name: 'More for Moon Picnic' }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  expect(page.url()).toContain('#/cartoons')
+
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(page.getByRole('button', { name: 'Open Moon Picnic' })).toHaveCount(0)
+  await expect(page.getByText('Moon Picnic deleted')).toBeVisible()
+
+  // Undo is real, not a browser confirm.
+  await page.getByRole('button', { name: /Undo/ }).click()
+  await expect(page.getByRole('button', { name: 'Open Moon Picnic' })).toBeVisible()
 })
 
 test('an empty cartoon deletes, after confirming', async ({ page }) => {

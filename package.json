@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "smoke": "node scripts/smoke.mjs",
-    "verify": "npm run build && vitest run && node scripts/smoke.mjs && playwright test"
+    "verify": "npm run build && vitest run && node scripts/smoke.mjs && playwright test",
+    "test:e2e:browser": "playwright install chromium"
   },
   "dependencies": {
     "pdf-lib": "^1.17.1",

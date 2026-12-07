@@ -11,7 +11,9 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
-    channel: 'msedge',
+    // Chromium, not a branded channel: the suite has to run where the project
+    // runs. `npm run test:e2e:browser` after a fresh clone installs it.
+    browserName: 'chromium',
     acceptDownloads: true,
     trace: 'off',
   },
