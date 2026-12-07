@@ -80,9 +80,18 @@ A cartoon is a `Cartoon` from `src/lib/cartoon.ts`: a title and a list of **shot
 A shot is a background, its actors, its lines and a hold time. See
 `docs/cartoons.md` for the model and `docs/next-steps.md` for what is still open.
 
-**Known open bugs** are recorded inline where the code is (search `KNOWN BUG`):
-crowd rows overlapping, and a scale-blind drop clamp that can put a head off-stage.
-Read them before touching `nextSpot` or the drop handlers.
+Crowd placement is geometric, so change it with numbers, not by eye:
+
+- Rows (`CROWD_ROWS`) stay about 0.19 apart and each row back is drawn `ROW_SHRINK`
+  smaller. The test to keep is that a back actor's **eyes** clear the front row's head
+  top — a chin tucked behind someone in front is what a real crowd looks like.
+- `minActorY(scale)` / `clampDropSpot(x, y, scale)` keep a drop's head on stage. The
+  old constant `y ≥ 0.2` ignored scale and cut big characters' heads off. Anything
+  that positions an actor (`addActor`, `moveActor`, `readCartoon`, the drop handlers)
+  goes through them.
+- `MAX_SCALE` is 1: a `0.94 * scale` box cannot stand in frame much above 1.06.
+- `moveActor` re-seats an actor only when the *scale* changes, so a deliberate upward
+  drag stays where she put it.
 
 - One renderer (`src/components/cartoonRender.ts`) paints the editor stage, the
   filmstrip, the gallery and the player. Never add a second thumbnail path.
@@ -93,6 +102,9 @@ Read them before touching `nextSpot` or the drop handlers.
   and the landing ghost.
 - A crowd fills in rows (`nextSpot`) and shrinks as it grows (`crowdScale`). There
   is no cap on how many characters a shot holds.
+- A gallery card's `⋯` menu (`Cartoons.tsx`) deletes through `App.removeCartoon`, so
+  the deferred delete and its Undo toast stay the only delete path. Never
+  `window.confirm`.
 - `moveActorToShot` moves a character between shots from the filmstrip's cast dots.
 - Undo is per cartoon, in memory, 40 snapshots, coalesced over 600 ms. A reload
   starts fresh.
@@ -103,11 +115,14 @@ Read them before touching `nextSpot` or the drop handlers.
 
 - Unit tests run in Node (`vitest.config.ts` sets `environment: 'node'`).
   `fake-indexeddb` is imported directly by `tests/db.test.ts`.
-- E2E uses Playwright with `channel: 'msedge'`, `workers: 1`,
-  `reuseExistingServer: true`, port 4175. Mouse-based specs drive the real UI.
-  This workspace has no Edge binary, so `tests/e2e/cartoons.spec.ts` has not been
-  executed here; browser checks were done with a Chromium script instead. See
-  `docs/next-steps.md` for the fix.
+- E2E uses Playwright's bundled Chromium (`browserName: 'chromium'`), `workers: 1`,
+  `reuseExistingServer: true`, port 4175. All 41 specs run. `npm run
+  test:e2e:browser` installs the browser after a fresh clone; on a bare Linux box it
+  also needs the usual Chromium system libraries (`libatk`, `libgbm`, `libnss3`, …).
+- Specs drive the real markup, so keep locators honest: `Shot 2` also matches "More
+  for shot 2" unless `exact: true`; the bubble editor is labelled `Words for <name>`;
+  the sketch picker auto-fills a name, so wait for it before typing your own; the
+  reader's arrow keys only work once `.reader` is visible.
 - Touch tests (`sketch-touch.spec.ts`) use CDP `Input.dispatchTouchEvent` via a
   real browser context. Do not weaken the pointer guards in `SketchPad` without
   updating those tests.

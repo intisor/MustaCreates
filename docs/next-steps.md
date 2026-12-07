@@ -7,10 +7,10 @@ from the original plan.
 | --- | --- | --- |
 | **Done** | Git history and GitHub remote | `intisor/MustaCreates` |
 | **Open — biggest** | Sharing a finished cartoon | no export code exists |
-| **Open** | Delete a cartoon from the gallery | `Cartoons.tsx` has no delete |
-| **Open — bug** | Back-row heads overlap front-row heads | `nextSpot` row spacing |
-| **Open — bug** | Dropping a character near the top cuts off her head | drop clamp `y ≥ 0.2` |
-| **Open** | E2E suite has never run | `playwright.config.ts` wants Edge |
+| **Fixed** | Delete a cartoon from the gallery | card `⋯` → Delete → Undo |
+| **Fixed** | Back-row heads overlap front-row heads | wider rows + per-row shrink |
+| **Fixed** | Dropping near the top cuts off her head | `clampDropSpot` is scale-aware |
+| **Fixed** | E2E suite has never run | Chromium; 41/41 pass |
 | **Open** | No public URL | GitHub Pages returns 404 |
 | **Open — small** | Service worker cache name is stale | `public/sw.js` |
 | **Fixed today** | `docs/architecture.md` described v2 storage and `Scene` | rewritten |
@@ -49,15 +49,12 @@ stories (see "Exports" in `AGENTS.md`).
 **Risks.** Safari and older WebViews lack WebM; a long cartoon can exhaust encoder
 memory; audio is out of scope.
 
-## 2. Delete from the gallery
+## 2. Delete from the gallery — done
 
-`Cartoons.tsx` takes only `onOpen` and `onPlay`. The sole delete is a button at the
-very bottom of `CartoonEditor` ("Throw this cartoon away", line 643). With a shelf of
-twenty cartoons that means opening each one to tidy up.
-
-Add a small menu on the card (like the filmstrip's `⋯`) with Delete, routed through
-the existing deferred-delete + Undo in `App.tsx`. Do not use `window.confirm` — a
-child dismisses it without reading.
+Each card now has a `⋯` menu with Open and Delete. Delete goes through
+`App.removeCartoon`, so it is deferred by 6 s and offers Undo; there is no
+`window.confirm` anywhere in the flow. Pinned by
+`tests/e2e/cartoons.spec.ts` ("a cartoon deletes from the gallery card menu").
 
 ## 3. Two placement bugs, found by measuring
 
