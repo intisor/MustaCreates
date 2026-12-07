@@ -19,6 +19,12 @@ import {
   newCartoon,
   newShot,
   nextSpot,
+  ACTOR_BOX_HEIGHT,
+  CROWD_ROWS,
+  ROW_SHRINK,
+  MIN_SCALE,
+  clampDropSpot,
+  minActorY,
   addLine,
   crowdScale,
   moveActorToShot,
@@ -102,7 +108,35 @@ describe('addActor / moveActor / removeActor', () => {
   it('never drops anyone off the stage', () => {
     const shotId = base().shots[0].id
     const cartoon = addActor(base(), shotId, 'c1', 'a1', { x: 3, y: -2 })
-    expect(cartoon.shots[0].actors[0]).toMatchObject({ x: 1, y: 0 })
+    const actor = cartoon.shots[0].actors[0]
+    expect(actor.x).toBe(1)
+    // Not 0: with her head above her feet, y=0 would put her face off the top.
+    expect(actor.y).toBe(minActorY(actor.scale))
+  })
+
+  it('keeps her whole head on stage however high she is dropped', () => {
+    const shotId = base().shots[0].id
+    for (const dropY of [-1, 0, 0.1, 0.3]) {
+      const cartoon = addActor(base(), shotId, 'c1', 'a1', { x: 0.5, y: dropY })
+      const actor = cartoon.shots[0].actors[0]
+      // Her drawn box runs from `y - 0.94 * scale` to `y`.
+      const headTop = actor.y - ACTOR_BOX_HEIGHT * actor.scale
+      expect(headTop, `drop at ${dropY}`).toBeGreaterThanOrEqual(-1e-9)
+    }
+  })
+
+  it('lets a big character stand about where a small one can', () => {
+    // A 0.52 actor has to stand lower than a 0.2 one, because she is taller.
+    expect(minActorY(0.52)).toBeGreaterThan(minActorY(0.2))
+    expect(minActorY(0.52)).toBeCloseTo(0.489, 3)
+  })
+
+  it('growing someone with Size never pushes her head off the top', () => {
+    const shotId = base().shots[0].id
+    let cartoon = addActor(base(), shotId, 'c1', 'a1', { x: 0.5, y: 0.6 })
+    cartoon = moveActor(cartoon, shotId, 'a1', { scale: 1.1 })
+    const actor = cartoon.shots[0].actors[0]
+    expect(actor.y - ACTOR_BOX_HEIGHT * actor.scale).toBeGreaterThanOrEqual(-1e-9)
   })
 
   it('keeps a crowd: a dozen actors all get a spot, and none of the first six collide', () => {
@@ -145,8 +179,36 @@ describe('addActor / moveActor / removeActor', () => {
     for (const actor of actors) {
       expect(actor.x).toBeGreaterThanOrEqual(0)
       expect(actor.x).toBeLessThanOrEqual(1)
-      expect(actor.scale).toBeGreaterThanOrEqual(0.24)
+      // Back rows are drawn smaller, but never below the minimum.
+      expect(actor.scale).toBeGreaterThanOrEqual(MIN_SCALE)
     }
+  })
+
+  it('stacks rows far enough apart that a back face is not behind a front head', () => {
+    // The drawn box is 0.94 * scale tall and the head is about 0.3 * scale.
+    for (let row = 1; row < CROWD_ROWS.length; row += 1) {
+      const frontY = CROWD_ROWS[row - 1].y
+      const backY = CROWD_ROWS[row].y
+      const frontScale = crowdScale((row - 1) * 5) * (1 - ROW_SHRINK * (row - 1))
+      const backScale = crowdScale(row * 5) * (1 - ROW_SHRINK * row)
+      const frontHeadTop = frontY - ACTOR_BOX_HEIGHT * frontScale
+      // Her eyes sit about 0.84 * scale above her feet. A chin tucked behind the
+      // person in front is fine — that is what a crowd looks like — but if her eyes
+      // are behind the front head, she reads as decapitated.
+      const backEyes = backY - 0.84 * backScale
+      expect(backEyes, `row ${row + 1} eyes vs row ${row} head`).toBeLessThanOrEqual(frontHeadTop)
+    }
+  })
+
+  it('makes each row further back a little smaller', () => {
+    let cartoon = base()
+    const shotId = cartoon.shots[0].id
+    for (let index = 0; index < 10; index += 1) {
+      cartoon = addActor(cartoon, shotId, `c${index}`, `a${index}`)
+    }
+    const actors = cartoon.shots[0].actors
+    expect(actors[5].scale).toBeLessThan(actors[0].scale)
+    expect(actors[5].y).toBeLessThan(actors[0].y)
   })
 
   it('shrinks each newcomer so the crowd still fits', () => {
@@ -159,7 +221,11 @@ describe('addActor / moveActor / removeActor', () => {
     const shotId = base().shots[0].id
     const cartoon = addActor(base(), shotId, 'c1', 'a1')
     const far = moveActor(cartoon, shotId, 'a1', { x: 4, y: -2, scale: 9 })
-    expect(far.shots[0].actors[0]).toMatchObject({ x: 1, y: 0, scale: 1.15 })
+    const actor = far.shots[0].actors[0]
+    expect(actor.x).toBe(1)
+    expect(actor.scale).toBe(1)
+    // Clamped to the tallest she may stand, not to 0.
+    expect(actor.y).toBe(minActorY(1))
   })
 
   it('taking an actor off the stage also frees the bubble', () => {
@@ -448,7 +514,11 @@ describe('readCartoon', () => {
     const shot = read!.shots[0]
     expect(shot.background).toBe('paper')
     expect(shot.holdMs).toBe(MIN_HOLD_MS)
-    expect(shot.actors[0]).toMatchObject({ x: 1, y: 0, scale: 1.15 })
+    const actor = shot.actors[0]
+    expect(actor.x).toBe(1)
+    expect(actor.scale).toBe(1)
+    // Repaired so she still stands inside the frame.
+    expect(actor.y).toBe(minActorY(1))
     expect(shot.lines[0].speakerId).toBeNull()
   })
 })

@@ -8,6 +8,8 @@ import {
   addLine,
   addShot,
   cartoonTitle,
+  clampDropSpot,
+  crowdScale,
   duplicateShot,
   ensureShots,
   indexOfShot,
@@ -208,12 +210,12 @@ export default function CartoonEditor({
           if (!event.dataTransfer.types.includes(DRAG_TYPE)) return
           event.preventDefault()
           const rect = event.currentTarget.getBoundingClientRect()
-          setIncoming({
-            characterId: carrying ?? '',
-            x: Math.min(0.96, Math.max(0.04, (event.clientX - rect.left) / rect.width)),
-            // KNOWN BUG: 0.2 is scale-blind, so a big character dropped high loses her head
-            y: Math.min(0.99, Math.max(0.2, (event.clientY - rect.top) / rect.height)),
-          })
+          const spot = clampDropSpot(
+            (event.clientX - rect.left) / rect.width,
+            (event.clientY - rect.top) / rect.height,
+            crowdScale(shot.actors.length),
+          )
+          setIncoming({ characterId: carrying ?? '', x: spot.x, y: spot.y })
         }}
         onDragLeave={() => setIncoming(null)}
         onDrop={(event) => {
@@ -221,12 +223,12 @@ export default function CartoonEditor({
           if (!id) return
           event.preventDefault()
           const rect = event.currentTarget.getBoundingClientRect()
-          dropActor(
-            id,
-            Math.min(0.96, Math.max(0.04, (event.clientX - rect.left) / rect.width)),
-            // See the dragOver note above: this clamp should depend on scale.
-            Math.min(0.99, Math.max(0.2, (event.clientY - rect.top) / rect.height)),
+          const spot = clampDropSpot(
+            (event.clientX - rect.left) / rect.width,
+            (event.clientY - rect.top) / rect.height,
+            crowdScale(shot.actors.length),
           )
+          dropActor(id, spot.x, spot.y)
         }}
       >
         <CartoonStage

@@ -71,8 +71,17 @@ export function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value))
 }
 
+/**
+ * Nobody may be larger than the frame itself.
+ *
+ * Her drawn box is `0.94 * scale` tall, so a scale above ~1.06 could never be
+ * placed without her head leaving the stage. 1 keeps that impossible.
+ */
+export const MAX_SCALE = 1
+export const MIN_SCALE = 0.22
+
 export function clampScale(value: number): number {
-  return Math.min(1.15, Math.max(0.22, value))
+  return Math.min(MAX_SCALE, Math.max(MIN_SCALE, value))
 }
 
 export function clampHold(value: number): number {
@@ -94,17 +103,21 @@ export function crowdScale(already: number): number {
  * Rows of the stage, nearest first. Each row's `xs` run from the middle outwards,
  * so a cast of two stands together in the centre instead of hugging the left edge.
  *
- * KNOWN BUG (see docs/next-steps.md §3): rows are 0.14–0.15 apart, but an actor's
- * box is `0.94 * scale` tall, so at scale 0.52 the front row's head reaches y≈0.46
- * and sits over row two's. Widening the spread to ~0.18 or shrinking back rows
- * harder would fix it. Left as-is rather than half-fixed without a visual check.
+ * An actor's drawn box is `0.94 * scale` tall, so a front row at 0.52 leaves a head
+ * reaching y ≈ 0.46. Rows are therefore spaced ~0.19 apart, and each row back is
+ * shrunk (see `ROW_SHRINK`): that is what stops a back-row face ending up hidden
+ * behind the front row's head. Row two also keeps `x = 0.5` free, so a newcomer in
+ * the middle never lands directly behind the middle of the front row.
  */
-const CROWD_ROWS: { y: number; xs: number[] }[] = [
+export const CROWD_ROWS: { y: number; xs: number[] }[] = [
   { y: 0.95, xs: [0.5, 0.28, 0.72, 0.14, 0.86] },
-  { y: 0.8, xs: [0.38, 0.62, 0.22, 0.78, 0.5] },
-  { y: 0.65, xs: [0.5, 0.26, 0.74, 0.14, 0.86] },
-  { y: 0.51, xs: [0.38, 0.62, 0.22, 0.78, 0.5] },
+  { y: 0.76, xs: [0.39, 0.61, 0.17, 0.83, 0.5] },
+  { y: 0.57, xs: [0.5, 0.26, 0.74, 0.12, 0.88] },
+  { y: 0.38, xs: [0.39, 0.61, 0.17, 0.83, 0.5] },
 ]
+
+/** Each row further back is drawn a little smaller, which reads as depth. */
+export const ROW_SHRINK = 0.1
 
 /**
  * Where a new actor goes when there is no finger to place under.
@@ -116,9 +129,15 @@ const CROWD_ROWS: { y: number; xs: number[] }[] = [
  */
 export function nextSpot(actors: Actor[]): { x: number; y: number; scale: number } {
   const index = actors.length
-  const scale = crowdScale(index)
+  const rowIndex = Math.floor(index / 5) % CROWD_ROWS.length
+  // Depth: the further back, the smaller. Without this a back head sits exactly
+  // where the front row's head is and gets painted over.
+  const scale = Math.max(
+    MIN_SCALE,
+    Math.round(crowdScale(index) * (1 - ROW_SHRINK * rowIndex) * 1000) / 1000,
+  )
   const capacity = CROWD_ROWS.reduce((total, row) => total + row.xs.length, 0)
-  const row = CROWD_ROWS[Math.floor(index / 5) % CROWD_ROWS.length]
+  const row = CROWD_ROWS[rowIndex]
   const xs = row.xs
   const x = xs[index % xs.length]
   // Beyond the seats, alternate the nudge so the crowd thickens instead of stacking.
@@ -182,16 +201,40 @@ export function updateShot(cartoon: Cartoon, shotId: string, patch: Partial<Shot
   }
 }
 
+/** How tall an actor is drawn, as a fraction of the stage. Mirrors `actorBox`. */
+export const ACTOR_BOX_HEIGHT = 0.94
+
+/**
+ * The highest (smallest) `y` an actor of this scale may stand at, so her head stays
+ * on the stage.
+ *
+ * `y` is where her feet are, and she is drawn `0.94 * scale` above that. Clamping
+ * `y` to a constant ignored scale: at 0.52 the old floor of 0.2 left her head at
+ * y = -0.29, off the top of the frame and hidden behind the bubbles.
+ */
+export function minActorY(scale: number): number {
+  return clamp01(ACTOR_BOX_HEIGHT * clampScale(scale))
+}
+
+/** Where a dropped actor may stand: x inside the frame, y low enough to keep her head. */
+export function clampDropSpot(
+  x: number,
+  y: number,
+  scale: number,
+): { x: number; y: number } {
+  return {
+    x: clamp01(x),
+    y: Math.min(1, Math.max(minActorY(scale), y)),
+  }
+}
+
 /**
  * Adds an actor for a character.
  *
  * `at` is where a finger dropped her. Without it she lands in the next free spot,
- * which is what "Add someone" does. Dropping is clamped, so a character can never
- * be parked half off the stage and lost.
- *
- * KNOWN BUG (see docs/next-steps.md §3): the caller clamps `y` to 0.2, but at scale
- * 0.52 her box top is `y - 0.49`, so a drop near the top puts her head off-stage,
- * exactly where bubbles sit. The clamp should come from the actor box instead.
+ * which is what "Add someone" does. Dropping is clamped through `clampDropSpot`, so
+ * she can never be parked half off the stage, and never with her head cut off by the
+ * top edge.
  */
 export function addActor(
   cartoon: Cartoon,
@@ -203,12 +246,14 @@ export function addActor(
   const shot = cartoon.shots.find((item) => item.id === shotId)
   if (!shot) return cartoon
   const fallback = nextSpot(shot.actors)
+  const scale = at?.scale === undefined ? fallback.scale : clampScale(at.scale)
+  const spot = at ? clampDropSpot(at.x, at.y, scale) : { x: fallback.x, y: fallback.y }
   const actor: Actor = {
     id,
     characterId,
-    x: at ? clamp01(at.x) : fallback.x,
-    y: at ? clamp01(at.y) : fallback.y,
-    scale: at?.scale === undefined ? fallback.scale : clampScale(at.scale),
+    x: spot.x,
+    y: spot.y,
+    scale,
     facing: 1,
     // Motions are chosen by the renderer at paint time; `idle` is the safe default.
     motion: 'idle',
@@ -280,17 +325,22 @@ export function moveActor(
   const shot = cartoon.shots.find((item) => item.id === shotId)
   if (!shot) return cartoon
   return updateShot(cartoon, shotId, {
-    actors: shot.actors.map((actor) =>
-      actor.id === actorId
-        ? {
-            ...actor,
-            ...patch,
-            x: patch.x === undefined ? actor.x : clamp01(patch.x),
-            y: patch.y === undefined ? actor.y : clamp01(patch.y),
-            scale: patch.scale === undefined ? actor.scale : clampScale(patch.scale),
-          }
-        : actor,
-    ),
+    actors: shot.actors.map((actor) => {
+      if (actor.id !== actorId) return actor
+      const scale = patch.scale === undefined ? actor.scale : clampScale(patch.scale)
+      const y = patch.y === undefined ? actor.y : patch.y
+      // Growing someone must not push her head off the top. Only re-seat her when
+      // the size actually changed: a deliberate drag upward is hers to keep, even
+      // if it tucks her head behind a bubble.
+      const reseat = patch.scale !== undefined && patch.scale !== actor.scale
+      return {
+        ...actor,
+        ...patch,
+        x: patch.x === undefined ? actor.x : clamp01(patch.x),
+        y: reseat ? Math.max(minActorY(scale), clamp01(y)) : clamp01(y),
+        scale,
+      }
+    }),
   })
 }
 
@@ -550,12 +600,21 @@ function readActor(value: unknown): Actor | null {
   if (!value || typeof value !== 'object') return null
   const source = value as Record<string, unknown>
   if (typeof source.id !== 'string' || typeof source.characterId !== 'string') return null
+  const scale = Number.isFinite(source.scale) ? clampScale(Number(source.scale)) : 0.52
   return {
     id: source.id,
     characterId: source.characterId,
     x: Number.isFinite(source.x) ? clamp01(Number(source.x)) : 0.5,
-    y: Number.isFinite(source.y) ? clamp01(Number(source.y)) : 0.94,
-    scale: Number.isFinite(source.scale) ? clampScale(Number(source.scale)) : 0.52,
+    // A record saved before the drop clamp existed may hold her head off-stage;
+    // re-seat her so an old cartoon opens with everybody visible.
+    y: Math.min(
+      1,
+      Math.max(
+        minActorY(scale),
+        Number.isFinite(source.y) ? clamp01(Number(source.y)) : 0.94,
+      ),
+    ),
+    scale,
     facing: source.facing === -1 ? -1 : 1,
     motion: readMotion(source.motion),
   }
