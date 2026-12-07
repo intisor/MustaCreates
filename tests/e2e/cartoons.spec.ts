@@ -24,7 +24,7 @@ async function drawStroke(
 async function makeFigure(page: Page, name = 'Zara') {
   await page.goto('/')
   await page.goto('/#/cast')
-  await page.getByRole('button', { name: /New character/ }).click()
+  await page.getByRole('button', { name: /New (character|person)/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()
 
   const canvas = page.locator('canvas.sketch-canvas')
@@ -66,7 +66,7 @@ async function stageInk(page: Page): Promise<number> {
 /** A brand new cartoon with the figure on its stage. */
 async function makeCartoon(page: Page, title: string) {
   await makeFigure(page)
-  await page.getByRole('link', { name: 'Cartoons' }).click()
+  await page.goto('/#/cartoons')
   await page.getByRole('button', { name: /New cartoon/ }).click()
   await expect(page.locator('canvas.cartoon-canvas')).toBeVisible()
   await page.getByLabel('Cartoon title').fill(title)
@@ -238,7 +238,7 @@ test('a cartoon deletes from the gallery card menu, and Undo brings it back', as
 
 test('a new cartoon opens alive, and an empty stage offers a scene', async ({ page }) => {
   await makeFigure(page)
-  await page.getByRole('link', { name: 'Cartoons' }).click()
+  await page.goto('/#/cartoons')
   await page.getByRole('button', { name: /New cartoon/ }).click()
 
   // One tap from the gallery and there is already a scene: cast, background, words.

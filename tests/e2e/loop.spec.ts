@@ -32,7 +32,7 @@ async function drawStroke(
 async function makeFigure(page: Page) {
   await page.goto('/')
   await page.goto('/#/cast')
-  await page.getByRole('button', { name: /New character/ }).click()
+  await page.getByRole('button', { name: /New (character|person)/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()
 
   const canvas = page.locator('canvas.sketch-canvas')
@@ -71,7 +71,7 @@ test('a drawing with no saved bones is fitted automatically, and can be re-fitte
   page,
 }) => {
   await makeFigure(page)
-  await page.getByRole('link', { name: 'Animate' }).click()
+  await page.goto('/#/animate')
   const stage = page.locator('canvas.anim-canvas')
   await expect(stage).toBeVisible()
 
@@ -97,7 +97,7 @@ test('a drawing with no saved bones is fitted automatically, and can be re-fitte
 
 test('saving a pose puts it into a story page and the PDF', async ({ page }) => {
   await makeFigure(page)
-  await page.getByRole('link', { name: 'Animate' }).click()
+  await page.goto('/#/animate')
   await expect.poll(() => stageInk(page), { timeout: 15_000 }).toBeGreaterThan(2_000)
 
   await page.getByRole('button', { name: /Save this pose for a story/ }).click()
@@ -105,11 +105,11 @@ test('saving a pose puts it into a story page and the PDF', async ({ page }) => 
 
   // The saved pose replaces the drawing in the cast grid.
   await page.goto('/#/cast')
-  const card = page.locator('.cast-card').first()
+  const card = page.locator('.thing-card').first()
   await expect(card.locator('img')).toHaveAttribute('src', /blob:/)
 
   // And a story page can now use the character.
-  await page.getByRole('link', { name: 'Stories' }).click()
+  await page.goto('/')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('The Hop')
   const storyPage = page.locator('.page-card').first()
@@ -126,7 +126,7 @@ test('a shape with no body only gets whole-image motions', async ({ page }) => {
   // A wide flat blob: a cape, a crown, a puddle. No head, no legs.
   await page.goto('/')
   await page.goto('/#/cast')
-  await page.getByRole('button', { name: /New character/ }).click()
+  await page.getByRole('button', { name: /New (character|person)/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()
   const canvas = page.locator('canvas.sketch-canvas')
   await expect(canvas).toBeVisible()
@@ -139,7 +139,7 @@ test('a shape with no body only gets whole-image motions', async ({ page }) => {
   await expect(page.locator('img.sticker-img')).toBeVisible()
   await page.locator('.sheet').getByRole('button', { name: 'Save' }).click()
 
-  await page.getByRole('link', { name: 'Animate' }).click()
+  await page.goto('/#/animate')
   await expect(page.locator('canvas.anim-canvas')).toBeVisible()
   await expect(page.getByRole('group', { name: 'Whole-image motions' })).toBeVisible()
 
@@ -156,7 +156,7 @@ test('a shape with no body only gets whole-image motions', async ({ page }) => {
 
 test('a new character gets a friendly name without typing one', async ({ page }) => {
   await page.goto('/#/cast')
-  await page.getByRole('button', { name: /New character/ }).click()
+  await page.getByRole('button', { name: /New (character|person)/ }).click()
   const sheet = page.locator('.sheet')
   await expect(sheet.getByLabel('Name')).toHaveValue('')
 
@@ -169,6 +169,7 @@ test('a new character gets a friendly name without typing one', async ({ page })
 
   // Saving with no name still produces a named character, never "Unnamed".
   await sheet.getByRole('button', { name: 'Save' }).click()
-  await expect(page.locator('.cast-card')).toHaveCount(2)
-  await expect(page.locator('.cast-card strong').first()).not.toHaveText('Unnamed')
+  const people = page.locator('.things-group', { has: page.locator('#things-people') })
+  await expect(people.locator('.thing-card')).toHaveCount(2)
+  await expect(people.locator('.thing-name').first()).not.toHaveText('Unnamed')
 })

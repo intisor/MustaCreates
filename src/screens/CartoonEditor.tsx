@@ -549,7 +549,7 @@ export default function CartoonEditor({
             </button>
           )
         })}
-        <a className="tray-chip tray-add" href="#/cast">
+        <a className="tray-chip tray-add" href="#/things">
           <span className="cast-initial">＋</span>
           <span>New</span>
         </a>
@@ -582,7 +582,7 @@ export default function CartoonEditor({
               </button>
             )
           })}
-          <a className="tray-chip tray-add" href="#/world">
+          <a className="tray-chip tray-add" href="#/things">
             <span className="cast-initial">＋</span>
             <span>Thing</span>
           </a>
@@ -620,14 +620,14 @@ export default function CartoonEditor({
       {picking && (
         <div className="cartoon-group cast-picker">
           <div className="group-head">
-            <h3>Who comes on?</h3>
+            <h3><span className="step-pip">＋</span> Who comes on?</h3>
             <button type="button" className="link-btn" onClick={() => setPicking(false)}>
               Close
             </button>
           </div>
           {characters.length === 0 ? (
             <p className="hint">
-              There is nobody in the Cast yet. <a href="#/cast">Make a character</a> and come back.
+              There is nobody in the Cast yet. <a href="#/things">Make a character</a> and come back.
             </p>
           ) : (
             <div className="cartoon-cast" role="group" aria-label="Add a character to the stage">
@@ -654,7 +654,7 @@ export default function CartoonEditor({
       {selected && (
         <div className="cartoon-group">
           <div className="group-head">
-            <h3>What {nameOf(selected.id)} does</h3>
+            <h3><span className="step-pip">↻</span> What {nameOf(selected.id)} does</h3>
             <span className="hint">{motionByName(selected.motion).hint}</span>
           </div>
           <div className="motion-row" role="group" aria-label={`${nameOf(selected.id)} motion`}>
@@ -694,7 +694,7 @@ export default function CartoonEditor({
                     <span>{(moveLength(move) / 1000).toFixed(1)}s</span>
                   </button>
                 ))}
-                <a className="motion-btn move-btn add-move" href="#/world?tab=moves">
+                <a className="motion-btn move-btn add-move" href="#/things">
                   ＋ Move
                 </a>
               </div>
@@ -702,7 +702,7 @@ export default function CartoonEditor({
           )}
           {moves.length === 0 && (
             <p className="hint">
-              She can invent a move too — <a href="#/world?tab=moves">make one in her world</a>.
+              She can invent a move too — <a href="#/things">make one in her world</a>.
             </p>
           )}
         </div>
@@ -710,7 +710,7 @@ export default function CartoonEditor({
 
       <div className="cartoon-group">
         <div className="group-head">
-          <h3>What they say</h3>
+          <h3><span className="step-pip">💬</span> What they say</h3>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -800,7 +800,7 @@ export default function CartoonEditor({
       </div>
 
       <div className="cartoon-group">
-        <h3>Where it happens</h3>
+        <h3><span className="step-pip">▭</span> Where it happens</h3>
         <div className="bg-row" role="group" aria-label="Background">
           {BACKGROUNDS.map((item) => (
             <button
@@ -838,7 +838,7 @@ export default function CartoonEditor({
               </button>
             )
           })}
-          <a className="bg-chip add-place" href="#/world" title="Draw a place" aria-label="Draw a place">
+          <a className="bg-chip add-place" href="#/things" title="Draw a place" aria-label="Draw a place">
             ＋
           </a>
         </div>

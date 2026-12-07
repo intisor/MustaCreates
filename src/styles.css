@@ -3265,3 +3265,423 @@ button:active {
   border-color: rgba(224, 161, 58, 0.6);
   background: #fff8e9;
 }
+
+/* ---------- Home: one flow, top to bottom ---------- */
+
+.home {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.home-hero {
+  padding: 4px 2px 2px;
+}
+
+.home-hero h1 {
+  margin: 0 0 4px;
+  font-size: clamp(24px, 7vw, 32px);
+  letter-spacing: -0.02em;
+}
+
+.home-hero p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.step {
+  padding: 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 18px;
+  background: #fffdf8;
+}
+
+.step-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.step-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff8ef;
+  font-size: 14px;
+  font-weight: 850;
+}
+
+.step-copy h2 {
+  margin: 3px 0 2px;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.step-copy p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.step-body {
+  margin-top: 12px;
+}
+
+.step-action {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.step-blank {
+  margin: 0;
+  padding: 14px;
+  border: 1.5px dashed var(--line);
+  border-radius: 14px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Who is in it: a row of faces, never a grid of names. */
+.who-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+.who-row::-webkit-scrollbar {
+  display: none;
+}
+
+.who-chip {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 66px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.who-art {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: #f7f1e8;
+  overflow: hidden;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.who-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.who-chip.add .who-art {
+  border-style: dashed;
+}
+
+.who-name {
+  max-width: 66px;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 750;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Story and cartoon cards on the flow. */
+.home-row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+
+.home-row::-webkit-scrollbar {
+  display: none;
+}
+
+.home-card {
+  position: relative;
+  flex: none;
+  width: 132px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.home-card-open {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.home-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: 9px;
+  background: #f7f1e8 center / cover no-repeat;
+  color: var(--ink-soft);
+  font-size: 22px;
+  font-weight: 800;
+  overflow: hidden;
+}
+
+.home-art.cartoon-art {
+  background: linear-gradient(160deg, #efe7ff, #fff1dc);
+  font-size: 26px;
+}
+
+.home-card strong {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-card small {
+  color: var(--ink-soft);
+  font-size: 10.5px;
+}
+
+.home-play {
+  width: 100%;
+  padding: 7px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: #fbf6ec;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.home-more {
+  flex: none;
+  align-self: center;
+  padding: 10px 12px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.things-open {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.things-open-art {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: rgba(124, 92, 255, 0.14);
+  color: #5a45b0;
+  font-size: 18px;
+}
+
+.things-open strong {
+  display: block;
+  font-size: 13px;
+}
+
+.things-open small {
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.things-open-go {
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: 16px;
+}
+
+/* ---------- Your things: groups instead of tabs ---------- */
+
+.things-group {
+  margin-top: 18px;
+}
+
+.things-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.things-group-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.things-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(27, 23, 38, 0.08);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.things-group > .hint {
+  margin: 2px 0 8px;
+}
+
+.things-blank {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+
+.things-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 8px;
+}
+
+.thing-card {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.thing-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 4px;
+  border: 0;
+  border-radius: 9px;
+  background: #f7f1e8;
+  color: var(--ink-soft);
+  font-size: 22px;
+  font-weight: 800;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.thing-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.thing-art.wide img {
+  object-fit: cover;
+}
+
+.thing-name {
+  overflow: hidden;
+  padding: 0 2px;
+  font-size: 11px;
+  font-weight: 750;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thing-drop {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.add-card {
+  border-style: dashed;
+  background: #fffdf8;
+}
+
+.add-card .thing-art {
+  background: none;
+  border: 1.5px dashed var(--line);
+}
+
+.built-in {
+  cursor: default;
+}
+
+.built-in .thing-name {
+  white-space: normal;
+  line-height: 1.25;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.built-in-art {
+  background: linear-gradient(160deg, #eaf4ff, #fff3e2 55%, #f4e7ff);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.step-pip {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 5px;
+  border-radius: 6px;
+  background: rgba(27, 23, 38, 0.08);
+  font-size: 10px;
+  vertical-align: 1px;
+}

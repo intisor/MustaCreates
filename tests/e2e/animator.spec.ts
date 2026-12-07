@@ -25,7 +25,7 @@ async function drawStroke(
 async function makeFigure(page: Page) {
   await page.goto('/')
   await page.goto('/#/cast')
-  await page.getByRole('button', { name: /New character/ }).click()
+  await page.getByRole('button', { name: /New (character|person)/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()
 
   const canvas = page.locator('canvas.sketch-canvas')
@@ -89,7 +89,7 @@ async function topEdgeSamples(page: Page): Promise<number[]> {
 test('the drawing gets bones and jumps when she says jump', async ({ page }) => {
   await makeFigure(page)
 
-  await page.getByRole('link', { name: 'Animate' }).click()
+  await page.goto('/#/animate')
   const stage = page.locator('canvas.anim-canvas')
   await expect(stage).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Make it move' })).toBeVisible()
@@ -134,5 +134,5 @@ test('the animate screen asks for a character before showing a stage', async ({ 
   await expect(page.getByRole('heading', { name: 'Make it move' })).toBeVisible()
   await expect(page.locator('canvas.anim-canvas')).toHaveCount(0)
   await page.getByRole('link', { name: 'Make a character' }).click()
-  await expect(page.getByRole('button', { name: /New character/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /New (character|person)/ })).toBeVisible()
 })

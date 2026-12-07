@@ -1,12 +1,10 @@
-import { useState } from 'react'
-import type { Backdrop, Prop } from '../types'
+import type { Character, Backdrop, Prop } from '../types'
 import type { SavedScene } from '../lib/cartoon'
 import type { Move } from '../lib/motions'
 import { moveHint, moveLength } from '../lib/motions'
 import { blobUrl, pictureUrl } from '../lib/blobUrl'
 import { backgroundByName } from '../lib/scene'
 import { characterLabel } from '../lib/names'
-import type { Character } from '../types'
 
 type Props = {
   characters: Character[]
@@ -14,9 +12,8 @@ type Props = {
   backdrops: Backdrop[]
   moves: Move[]
   savedScenes: SavedScene[]
-  /** Which tab to open on, so #/world?tab=moves lands where she was sent. */
-  initialTab?: Tab
   onOpenPerson: (id: string) => void
+  onCreatePerson: () => void
   onCreateProp: () => void
   onOpenProp: (id: string) => void
   onDeleteProp: (id: string) => void
@@ -26,16 +23,42 @@ type Props = {
   onCreateMove: () => void
   onOpenMove: (id: string) => void
   onDeleteMove: (id: string) => void
-  onUseScene: (scene: SavedScene) => void
   onDeleteScene: (id: string) => void
 }
 
-type Tab = 'people' | 'things' | 'places' | 'moves' | 'scenes'
+/** One group of drawings, with the button that adds another. */
+function Group({
+  id,
+  title,
+  hint,
+  count,
+  children,
+}: {
+  id: string
+  title: string
+  hint: string
+  count: number
+  children: React.ReactNode
+}) {
+  return (
+    <section className="things-group" aria-labelledby={id}>
+      <div className="things-group-head">
+        <h2 id={id}>{title}</h2>
+        <span className="things-count">{count}</span>
+      </div>
+      <p className="hint">{hint}</p>
+      {children}
+    </section>
+  )
+}
 
 /**
- * Her world in one place: the people she drew, the things she drew, and the places
- * she drew. The same screen answers "what have I made?" and "what can I put in a
- * scene?", which is why it is one tabbed page rather than three separate ones.
+ * Everything she has drawn, in one scroll.
+ *
+ * This used to be three tabs, then five. A tab bar asks a child to know where a
+ * thing lives before she can look for it; a page with headings lets her just scroll
+ * until she sees it. Each group ends with its own "make one" card, so wherever she
+ * is, the next step is at the end of the row she is already looking at.
  */
 export default function World({
   characters,
@@ -43,8 +66,8 @@ export default function World({
   backdrops,
   moves,
   savedScenes,
-  initialTab = 'people',
   onOpenPerson,
+  onCreatePerson,
   onCreateProp,
   onOpenProp,
   onDeleteProp,
@@ -54,206 +77,203 @@ export default function World({
   onCreateMove,
   onOpenMove,
   onDeleteMove,
-  onUseScene,
   onDeleteScene,
 }: Props) {
-  const [tab, setTab] = useState<Tab>(initialTab)
-
   return (
-    <section>
+    <section className="things">
       <div className="section-head">
-        <h1>Her world</h1>
+        <h1>Your things</h1>
         <p>
-          Everyone and everything she draws lives here. Draw once, then use it in any story
-          or cartoon.
+          Everything you draw lives here. Draw it once, then use it in any story or
+          cartoon.
         </p>
+        <a className="btn btn-ghost btn-sm" href="#/">
+          ← Back to making
+        </a>
       </div>
 
-      <div className="world-tabs" role="tablist" aria-label="Parts of her world">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'people'}
-          className={tab === 'people' ? 'on' : ''}
-          onClick={() => setTab('people')}
-        >
-          People <span>{characters.length}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'things'}
-          className={tab === 'things' ? 'on' : ''}
-          onClick={() => setTab('things')}
-        >
-          Things <span>{props.length}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'places'}
-          className={tab === 'places' ? 'on' : ''}
-          onClick={() => setTab('places')}
-        >
-          Places <span>{backdrops.length}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'moves'}
-          className={tab === 'moves' ? 'on' : ''}
-          onClick={() => setTab('moves')}
-        >
-          Moves <span>{moves.length}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'scenes'}
-          className={tab === 'scenes' ? 'on' : ''}
-          onClick={() => setTab('scenes')}
-        >
-          Scenes <span>{savedScenes.length}</span>
-        </button>
-      </div>
+      <Group
+        id="things-people"
+        title="People"
+        hint="Everyone who can act, talk and dance."
+        count={characters.length}
+      >
+        <div className="things-grid">
+          {characters.map((character, index) => {
+            const label = characterLabel(character, index)
+            const url = pictureUrl(character)
+            return (
+              <button
+                key={character.id}
+                type="button"
+                className="thing-card"
+                onClick={() => onOpenPerson(character.id)}
+              >
+                <span className="thing-art">{url ? <img src={url} alt="" /> : <span>{label.slice(0, 1)}</span>}</span>
+                <span className="thing-name">{label}</span>
+              </button>
+            )
+          })}
+          <button type="button" className="thing-card add-card" onClick={onCreatePerson}>
+            <span className="thing-art">＋</span>
+            <span className="thing-name">New person</span>
+          </button>
+        </div>
+      </Group>
 
-      {tab === 'people' && (
-        <>
-          <div className="cast-grid">
-            {characters.map((character, index) => {
-              const url = pictureUrl(character)
-              const label = characterLabel(character, index)
-              return (
+      <Group
+        id="things-objects"
+        title="Things"
+        hint="A tree, a rocket, a cake — anything that sits in a scene."
+        count={props.length}
+      >
+        {props.length === 0 && (
+          <p className="things-blank">Nothing here yet. Draw something that stands still.</p>
+        )}
+        <div className="things-grid">
+          {props.map((prop) => {
+            const url = pictureUrl(prop)
+            return (
+              <div key={prop.id} className="thing-card has-drop">
                 <button
-                  key={character.id}
                   type="button"
-                  className="cast-card world-card"
-                  onClick={() => onOpenPerson(character.id)}
+                  className="thing-art"
+                  onClick={() => onOpenProp(prop.id)}
+                  aria-label={`Edit ${prop.name}`}
                 >
-                  <div className="cast-art">
-                    {url ? <img src={url} alt="" /> : <span>{label.slice(0, 1).toUpperCase()}</span>}
-                  </div>
-                  <strong>{label}</strong>
-                  <span className="cast-trait">
-                    {character.powers || character.notes || 'Tap to add details'}
-                  </span>
+                  {url ? <img src={url} alt="" /> : <span>{prop.name.slice(0, 1)}</span>}
                 </button>
-              )
-            })}
-            <a className="cast-card add" href="#/cast">
-              <div className="cast-art add-art">+</div>
-              <strong>New person</strong>
-              <span className="cast-trait">Draw it, snap it, cut it out</span>
-            </a>
-          </div>
-        </>
-      )}
-
-      {tab === 'things' && (
-        <>
-          {props.length === 0 && (
-            <p className="hint center world-blank">
-              No things yet. A tree, a rocket, a cake — anything that sits in a scene.
-            </p>
-          )}
-          <div className="world-grid">
-            {props.map((prop) => {
-              const url = pictureUrl(prop)
-              return (
-                <div key={prop.id} className="world-card thing">
-                  <button
-                    type="button"
-                    className="world-art"
-                    onClick={() => onOpenProp(prop.id)}
-                    aria-label={`Edit ${prop.name}`}
-                  >
-                    {url ? <img src={url} alt="" /> : <span>{prop.name.slice(0, 1)}</span>}
-                  </button>
-                  <span className="world-name">{prop.name}</span>
-                  <button
-                    type="button"
-                    className="world-drop"
-                    aria-label={`Delete ${prop.name}`}
-                    onClick={() => onDeleteProp(prop.id)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              )
-            })}
-            <button type="button" className="world-card add-thing" onClick={onCreateProp}>
-              <div className="world-art">+</div>
-              <span className="world-name">New thing</span>
-            </button>
-          </div>
-        </>
-      )}
-
-      {tab === 'moves' && (
-        <>
-          {moves.length === 0 && (
-            <p className="hint center world-blank">
-              No moves yet. A move is a little routine — hop, hop, spin — that any
-              character can do.
-            </p>
-          )}
-          <div className="world-grid">
-            {moves.map((move) => (
-              <div key={move.id} className="world-card move-card">
+                <span className="thing-name">{prop.name}</span>
                 <button
                   type="button"
-                  className="world-art move-art"
-                  onClick={() => onOpenMove(move.id)}
-                  aria-label={`Edit ${move.name}`}
-                >
-                  <span className="move-glyph">↻</span>
-                  <span className="move-secs">{(moveLength(move) / 1000).toFixed(1)}s</span>
-                </button>
-                <span className="world-name">{move.name || moveHint(move)}</span>
-                <button
-                  type="button"
-                  className="world-drop"
-                  aria-label={`Delete ${move.name || 'this move'}`}
-                  onClick={() => onDeleteMove(move.id)}
+                  className="thing-drop"
+                  aria-label={`Delete ${prop.name}`}
+                  onClick={() => onDeleteProp(prop.id)}
                 >
                   ✕
                 </button>
               </div>
-            ))}
-            <button type="button" className="world-card add-move" onClick={onCreateMove}>
-              <div className="world-art">+</div>
-              <span className="world-name">New move</span>
-            </button>
-          </div>
-        </>
-      )}
+            )
+          })}
+          <button type="button" className="thing-card add-card" onClick={onCreateProp}>
+            <span className="thing-art">＋</span>
+            <span className="thing-name">New thing</span>
+          </button>
+        </div>
+      </Group>
 
-      {tab === 'scenes' && (
-        <>
-          {savedScenes.length === 0 && (
-            <p className="hint center world-blank">
-              No kept scenes yet. Build a scene in a cartoon, then tap “Keep this scene” —
-              it turns up here, ready to use again.
-            </p>
-          )}
-          <div className="world-grid">
-            {savedScenes.map((scene) => (
-              <div key={scene.id} className="world-card scene-card">
+      <Group
+        id="things-places"
+        title="Places"
+        hint="A whole backdrop: a forest, a bedroom, the moon."
+        count={backdrops.length}
+      >
+        <div className="things-grid">
+          <div className="thing-card built-in">
+            <span className="thing-art built-in-art">
+              <span>Built in</span>
+            </span>
+            <span className="thing-name">
+              {backgroundByName('paper').label}, {backgroundByName('sky').label},{' '}
+              {backgroundByName('night').label}…
+            </span>
+          </div>
+          {backdrops.map((backdrop) => {
+            const url = blobUrl(backdrop.image)
+            return (
+              <div key={backdrop.id} className="thing-card has-drop">
                 <button
                   type="button"
-                  className="world-art scene-art"
-                  onClick={() => onUseScene(scene)}
-                  aria-label={`Use ${scene.name}`}
+                  className="thing-art wide"
+                  onClick={() => onOpenBackdrop(backdrop.id)}
+                  aria-label={`Edit ${backdrop.name}`}
                 >
+                  {url ? <img src={url} alt="" /> : <span>{backdrop.name.slice(0, 1)}</span>}
+                </button>
+                <span className="thing-name">{backdrop.name}</span>
+                <button
+                  type="button"
+                  className="thing-drop"
+                  aria-label={`Delete ${backdrop.name}`}
+                  onClick={() => onDeleteBackdrop(backdrop.id)}
+                >
+                  ✕
+                </button>
+              </div>
+            )
+          })}
+          <button type="button" className="thing-card add-card" onClick={onCreateBackdrop}>
+            <span className="thing-art">＋</span>
+            <span className="thing-name">New place</span>
+          </button>
+        </div>
+      </Group>
+
+      <Group
+        id="things-moves"
+        title="Moves"
+        hint="A little routine — hop, hop, spin — that any character can do."
+        count={moves.length}
+      >
+        {moves.length === 0 && (
+          <p className="things-blank">No moves yet. Make one and any character can do it.</p>
+        )}
+        <div className="things-grid">
+          {moves.map((move) => (
+            <div key={move.id} className="thing-card has-drop">
+              <button
+                type="button"
+                className="thing-art move-art"
+                onClick={() => onOpenMove(move.id)}
+                aria-label={`Edit ${move.name}`}
+              >
+                <span className="move-glyph">↻</span>
+                <span className="move-secs">{(moveLength(move) / 1000).toFixed(1)}s</span>
+              </button>
+              <span className="thing-name">{move.name || moveHint(move)}</span>
+              <button
+                type="button"
+                className="thing-drop"
+                aria-label={`Delete ${move.name || 'this move'}`}
+                onClick={() => onDeleteMove(move.id)}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          <button type="button" className="thing-card add-card" onClick={onCreateMove}>
+            <span className="thing-art">＋</span>
+            <span className="thing-name">New move</span>
+          </button>
+        </div>
+      </Group>
+
+      <Group
+        id="things-scenes"
+        title="Kept scenes"
+        hint="A stage you built and saved — cast, place and words — ready to use again."
+        count={savedScenes.length}
+      >
+        {savedScenes.length === 0 ? (
+          <p className="things-blank">
+            Build a scene in a cartoon, then tap <strong>Keep this scene</strong>. It turns up
+            here.
+          </p>
+        ) : (
+          <div className="things-grid">
+            {savedScenes.map((scene) => (
+              <div key={scene.id} className="thing-card has-drop">
+                <span className="thing-art scene-art">
                   <span className="scene-glyph">★</span>
                   <span className="scene-count">
-                    {scene.actors.length === 1 ? '1' : scene.actors.length} {scene.actors.length === 1 ? 'person' : 'people'}
+                    {scene.actors.length}{' '}
+                    {scene.actors.length === 1 ? 'person' : 'people'}
                   </span>
-                </button>
-                <span className="world-name">{scene.name}</span>
+                </span>
+                <span className="thing-name">{scene.name}</span>
                 <button
                   type="button"
-                  className="world-drop"
+                  className="thing-drop"
                   aria-label={`Delete ${scene.name}`}
                   onClick={() => onDeleteScene(scene.id)}
                 >
@@ -262,61 +282,8 @@ export default function World({
               </div>
             ))}
           </div>
-          <p className="hint">
-            To use one, open a cartoon, pick an empty scene, and it appears beside the
-            starters. Keep a scene from the cartoon editor with “Keep this scene”.
-          </p>
-        </>
-      )}
-
-      {tab === 'places' && (
-        <>
-          {backdrops.length === 0 && (
-            <p className="hint center world-blank">
-              No places of your own yet. Draw one and it joins Paper, Sky, Night and the rest.
-            </p>
-          )}
-          <div className="world-grid">
-            <div className="world-card place built-in">
-              <div className="world-art built-in-art">
-                <span>Built in</span>
-              </div>
-              <span className="world-name">
-                {backgroundByName('paper').label}, {backgroundByName('sky').label},{' '}
-                {backgroundByName('night').label}…
-              </span>
-            </div>
-            {backdrops.map((backdrop) => {
-              const url = blobUrl(backdrop.image)
-              return (
-                <div key={backdrop.id} className="world-card place">
-                  <button
-                    type="button"
-                    className="world-art"
-                    onClick={() => onOpenBackdrop(backdrop.id)}
-                    aria-label={`Edit ${backdrop.name}`}
-                  >
-                    {url ? <img src={url} alt="" /> : <span>{backdrop.name.slice(0, 1)}</span>}
-                  </button>
-                  <span className="world-name">{backdrop.name}</span>
-                  <button
-                    type="button"
-                    className="world-drop"
-                    aria-label={`Delete ${backdrop.name}`}
-                    onClick={() => onDeleteBackdrop(backdrop.id)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              )
-            })}
-            <button type="button" className="world-card add-place" onClick={onCreateBackdrop}>
-              <div className="world-art">+</div>
-              <span className="world-name">New place</span>
-            </button>
-          </div>
-        </>
-      )}
+        )}
+      </Group>
     </section>
   )
 }

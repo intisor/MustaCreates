@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 async function openNewCharacter(page: Page) {
   await page.goto('/')
   await page.goto('/#/cast')
-  await page.getByRole('button', { name: /New character/ }).click()
+  await page.getByRole('button', { name: /New (character|person)/ }).click()
   const sheet = page.locator('.sheet')
   await expect(sheet).toBeVisible()
   return sheet
@@ -105,7 +105,7 @@ test('saves the sticker and keeps it after a reload', async ({ page }) => {
   await uploadSketch(sheet)
   await sheet.getByRole('button', { name: 'Save' }).click()
 
-  const card = page.locator('.cast-card', { hasText: 'Zara' })
+  const card = page.locator('.thing-card', { hasText: 'Zara' })
   await expect(card).toBeVisible()
 
   await page.reload()

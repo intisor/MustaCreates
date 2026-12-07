@@ -259,6 +259,20 @@ loaded). The animation stage is a 640 px canvas with a 9x11 skinning grid
 - IndexedDB is **v4**, adding `props` and `backdrops`. Stores are only ever added,
   never dropped.
 
+## One flow, not a tab bar
+
+- There is no tab bar. `/` is `Shelf`, a numbered flow: draw someone, tell a story,
+  make a cartoon, your things. The editor numbers its panels in the same order.
+- `#/things` is `World`, one scrolling page with People / Things / Places / Moves /
+  Kept scenes. `#/cast` and `#/world` redirect to it. Do not reintroduce tabs there;
+  the point is that she scrolls instead of guessing where a thing lives.
+- Specs must navigate by route (`page.goto('/#/things')`), never by tab click.
+- `.thing-card` appears in every group, so scope it: use
+  `.things-group` with `has: page.locator('#things-people')` rather than counting
+  every card on the page.
+- Screens are reached at `#/`, `#/things`, `#/cartoons`, `#/animate`, `#/story/:id`,
+  `#/cartoon/:id`, `#/watch/:id`, `#/read/:id`.
+
 ## Moves and kept scenes
 
 - A **move** (`src/lib/motions.ts`) is a named run of built-in motions plus a speed.

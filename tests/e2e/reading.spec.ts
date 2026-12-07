@@ -67,7 +67,8 @@ test('the reader turns pages with the arrow keys and closes on Escape', async ({
 
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/$/)
-  await expect(page.locator('.tabbar')).toBeVisible()
+  // Back on the flow, at the top, not on a tab bar.
+  await expect(page.getByRole('heading', { name: 'Make something today' })).toBeVisible()
 })
 
 test('the reader opens from inside the editor too', async ({ page }) => {
@@ -89,13 +90,13 @@ test('deleting a story can be undone, and the words come back', async ({ page })
   await expect(page).toHaveURL(/#\/$/)
   const toast = page.locator('.toast')
   await expect(toast).toContainText('Doomed story deleted')
-  await expect(page.locator('.story-card', { hasText: 'Doomed story' })).toHaveCount(0)
+  await expect(page.locator('.home-card', { hasText: 'Doomed story' })).toHaveCount(0)
 
   await toast.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.locator('.story-card', { hasText: 'Doomed story' })).toHaveCount(1)
+  await expect(page.locator('.home-card', { hasText: 'Doomed story' })).toHaveCount(1)
 
   // The page text survived, so this was a real undo and not a shell.
-  await page.locator('.story-card', { hasText: 'Doomed story' }).click()
+  await page.locator('.home-card', { hasText: 'Doomed story' }).click()
   await expect(page.locator('.page-card').first().locator('textarea')).toHaveValue(
     'Zara climbed the hill.',
   )
@@ -104,12 +105,12 @@ test('deleting a story can be undone, and the words come back', async ({ page })
 test('a story delete that is not undone really goes away', async ({ page }) => {
   await writeStory(page, 'Gone story')
   await page.getByRole('button', { name: 'Delete story' }).click()
-  await expect(page.locator('.story-card', { hasText: 'Gone story' })).toHaveCount(0)
+  await expect(page.locator('.home-card', { hasText: 'Gone story' })).toHaveCount(0)
 
   // Wait past the undo window, then reload: it must not come back.
   await page.waitForTimeout(8500)
   await page.reload()
-  await expect(page.locator('.story-card', { hasText: 'Gone story' })).toHaveCount(0)
+  await expect(page.locator('.home-card', { hasText: 'Gone story' })).toHaveCount(0)
 })
 
 test('deleting a page can be undone, in the right place', async ({ page }) => {
@@ -145,10 +146,11 @@ test('copying a page keeps the words, cast and star', async ({ page }) => {
 
 test('a brand new studio offers a way in, not an empty grid', async ({ page }) => {
   await page.goto('/')
-  await expect(page.locator('.first-run')).toBeVisible()
-  await expect(page.getByText('Draw someone')).toBeVisible()
+  // The flow starts at step 1 and says what to do, rather than showing an empty grid.
+  await expect(page.getByRole('heading', { name: 'Draw someone' })).toBeVisible()
+  await expect(page.locator('.step').first()).toBeVisible()
 
-  await page.getByRole('button', { name: 'Draw our first character' }).click()
+  await page.getByRole('button', { name: 'Draw the first' }).click()
   await expect(page.locator('.sheet')).toBeVisible()
   await expect(page.locator('.sheet').getByLabel('Name')).toBeVisible()
 })

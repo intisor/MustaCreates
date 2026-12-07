@@ -117,6 +117,14 @@ Only worth doing if the app still feels thin in real use:
 - **Undo across a reload** — history is in memory today. If losing a shot to a reload
   feels unfair, persist it.
 
+## Flow
+
+The app is now one top-to-bottom flow on `/` (draw → story → cartoon → your things),
+with `#/things` as a single scrolling library. Remaining flow work:
+- The editor still shows every panel at once; a step-by-step reveal for a first
+  cartoon would help.
+- A first-run path straight into a cartoon, skipping the story step.
+
 ## Order
 
 1. Gallery delete + the two placement bugs (small, felt every session)

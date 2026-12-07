@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 
 async function addCharacter(page: Page, name: string) {
   await page.goto('/#/cast')
-  await page.getByRole('button', { name: /New character/ }).click()
+  await page.getByRole('button', { name: /New (character|person)/ }).click()
   const sheet = page.locator('.sheet')
   await sheet.getByLabel('Name').fill(name)
   await sheet.locator('input[type="file"]').setInputFiles({
@@ -23,7 +23,7 @@ async function addCharacter(page: Page, name: string) {
   })
   await expect(sheet.locator('img.sticker-img')).toBeVisible()
   await sheet.getByRole('button', { name: 'Save' }).click()
-  await expect(page.locator('.cast-card', { hasText: name })).toBeVisible()
+  await expect(page.locator('.thing-card', { hasText: name })).toBeVisible()
 }
 
 async function downloadPdf(page: Page, buttonName: string) {
@@ -39,7 +39,7 @@ test('writes a story and exports it as a storybook PDF', async ({ page }) => {
   await page.goto('/')
   await addCharacter(page, 'Zara')
 
-  await page.getByRole('link', { name: 'Stories' }).click()
+  await page.goto('/')
   await page.getByRole('button', { name: /New story/ }).click()
   await expect(page).toHaveURL(/#\/story\//)
 

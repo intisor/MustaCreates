@@ -38,7 +38,6 @@ import Shelf from './screens/Shelf'
 import Cartoons from './screens/Cartoons'
 import CartoonEditor from './screens/CartoonEditor'
 import Watch from './screens/Watch'
-import Cast from './screens/Cast'
 import Reader from './screens/Reader'
 import Editor from './screens/Editor'
 import Animator from './screens/Animator'
@@ -71,14 +70,6 @@ type Sheet =
 
 export default function App() {
   const route = useRoute()
-  /** #/world?tab=moves opens that tab. Links out of the editor rely on it. */
-  const worldTab = (() => {
-    const match = /[?&]tab=([a-z]+)/.exec(route)
-    const tab = match?.[1]
-    return tab === 'moves' || tab === 'scenes' || tab === 'things' || tab === 'places'
-      ? tab
-      : 'people'
-  })()
   const [projects, setProjects] = useState<Project[]>([])
   const [characters, setCharacters] = useState<Character[]>([])
   const [cartoons, setCartoons] = useState<Cartoon[]>([])
@@ -758,10 +749,12 @@ export default function App() {
     ? decodeURIComponent(route.slice('#/watch/'.length)) || null
     : null
   const watching = watchingId ? cartoons.find((item) => item.id === watchingId) ?? null : null
-  const view = route.startsWith('#/world')
-    ? 'world'
-    : route.startsWith('#/cast')
-      ? 'cast'
+  /**
+   * Old links (#/cast, #/world, #/things) all mean "your things" now. Keeping them
+   * working means a bookmark or a link in a note she saved still opens something.
+   */
+  const view = route.startsWith('#/things') || route.startsWith('#/world') || route.startsWith('#/cast')
+    ? 'things'
     : route.startsWith('#/animate')
       ? 'animate'
       : route.startsWith('#/cartoons') || route.startsWith('#/cartoon/')
@@ -860,15 +853,15 @@ export default function App() {
             canUndo={(history.current.get(cartoon.id)?.past.length ?? 0) > 0}
             onUndo={() => undoCartoon(cartoon.id)}
           />
-        ) : view === 'world' ? (
+        ) : view === 'things' ? (
           <World
             characters={characters}
             props={props}
             backdrops={backdrops}
             moves={moves}
             savedScenes={savedScenes}
-            initialTab={worldTab}
             onOpenPerson={(id) => setSheet({ kind: 'character', id })}
+            onCreatePerson={() => setSheet({ kind: 'character', id: null })}
             onCreateProp={() => setSheet({ kind: 'prop', id: null })}
             onOpenProp={(id) => setSheet({ kind: 'prop', id })}
             onDeleteProp={removeProp}
@@ -878,15 +871,8 @@ export default function App() {
             onCreateMove={() => setSheet({ kind: 'move', id: null })}
             onOpenMove={(id) => setSheet({ kind: 'move', id })}
             onDeleteMove={removeMove}
-            onUseScene={(scene) => {
-              // Her kept scenes belong to a cartoon, so take her there to use one.
-              navigate('#/cartoons')
-              notify(`“${scene.name}” is ready in a cartoon.`)
-            }}
             onDeleteScene={removeScene}
           />
-        ) : view === 'cast' ? (
-          <Cast characters={characters} onOpen={(id) => setSheet({ kind: 'character', id })} />
         ) : view === 'animate' ? (
           <Animator
             characters={characters}
@@ -908,31 +894,28 @@ export default function App() {
         ) : (
           <Shelf
             projects={projects}
+            cartoons={cartoons}
             characters={characters}
-            onCreate={() => void createProject()}
+            moves={moves}
+            onCreateStory={() => void createProject()}
+            onCreateCartoon={() => {
+              // A first cartoon needs a cast; the editor's own empty state is a wall.
+              if (characters.length === 0) {
+                setSheet({ kind: 'character', id: null })
+                notify('Draw someone first — then a cartoon can star her.')
+                return
+              }
+              void createCartoon()
+            }}
             onNewCharacter={() => setSheet({ kind: 'character', id: null })}
-            onOpen={(id) => navigate(`#/story/${id}`)}
-            onRead={(id) => navigate(`#/read/${id}`)}
+            onOpenStory={(id) => navigate(`#/story/${id}`)}
+            onReadStory={(id) => navigate(`#/read/${id}`)}
+            onOpenCartoon={(id) => navigate(`#/cartoon/${id}`)}
+            onPlayCartoon={(id) => navigate(`#/watch/${id}`)}
+            onOpenThings={() => navigate('#/things')}
           />
         )}
       </main>
-
-      {!project && !cartoon && (
-        <nav className="tabbar">
-          <a className={view === 'stories' ? 'on' : ''} href="#/">
-            Stories
-          </a>
-          <a className={view === 'cartoons' ? 'on' : ''} href="#/cartoons">
-            Cartoons
-          </a>
-          <a className={view === 'world' || view === 'cast' ? 'on' : ''} href="#/world">
-            Her world
-          </a>
-          <a className={view === 'animate' ? 'on' : ''} href="#/animate">
-            Animate
-          </a>
-        </nav>
-      )}
 
       {sheet?.kind === 'settings' && (
         <SettingsSheet

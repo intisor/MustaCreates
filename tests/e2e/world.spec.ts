@@ -35,7 +35,7 @@ async function scribble(page: Page) {
 
 async function makeFigure(page: Page, name = 'Zara') {
   await page.goto('/#/cast')
-  await page.getByRole('button', { name: /New character/ }).click()
+  await page.getByRole('button', { name: /New (character|person)/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()
   await scribble(page)
   const nameField = page.locator('.sheet .field input').first()
@@ -46,28 +46,26 @@ async function makeFigure(page: Page, name = 'Zara') {
 }
 
 async function makeThing(page: Page, name: string) {
-  await page.goto('/#/world')
-  await page.getByRole('tab', { name: /Things/ }).click()
-  await page.getByRole('button', { name: 'New thing' }).click()
+  await page.goto('/#/things')
+    await page.getByRole('button', { name: 'New thing' }).click()
   // A new thing opens straight in the sketch pad.
   await scribble(page)
   const nameField = page.locator('.sheet .field input').first()
   await nameField.fill(name)
   await page.locator('.sheet').getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('.sheet')).toHaveCount(0)
-  await expect(page.locator('.world-card', { hasText: name })).toHaveCount(1)
+  await expect(page.locator('.thing-card', { hasText: name })).toHaveCount(1)
 }
 
 async function makePlace(page: Page, name: string) {
-  await page.goto('/#/world')
-  await page.getByRole('tab', { name: /Places/ }).click()
-  await page.getByRole('button', { name: 'New place' }).click()
+  await page.goto('/#/things')
+    await page.getByRole('button', { name: 'New place' }).click()
   await scribble(page)
   const nameField = page.locator('.sheet .field input').first()
   await nameField.fill(name)
   await page.locator('.sheet').getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('.sheet')).toHaveCount(0)
-  await expect(page.locator('.world-card', { hasText: name })).toHaveCount(1)
+  await expect(page.locator('.thing-card', { hasText: name })).toHaveCount(1)
 }
 
 test('a thing she draws stands on the stage with only Size and Bye', async ({ page }) => {
@@ -125,24 +123,23 @@ test('her own place fills the stage, and deleting it falls back', async ({ page 
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
 
   // Deleting the place returns the scene to its named background, not a blank stage.
-  await page.goto('/#/world')
-  await page.getByRole('tab', { name: /Places/ }).click()
-  await page.getByRole('button', { name: 'Delete The forest' }).click()
+  await page.goto('/#/things')
+    await page.getByRole('button', { name: 'Delete The forest' }).click()
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.locator('.world-card', { hasText: 'The forest' })).toHaveCount(1)
+  await expect(page.locator('.thing-card', { hasText: 'The forest' })).toHaveCount(1)
 })
 
 test('a move she made plays on the stage', async ({ page }) => {
   await makeFigure(page)
 
   // Make a move that is unmistakable: a big spin, quickly.
-  await page.goto('/#/world?tab=moves')
+  await page.goto('/#/things')
   await page.getByRole('button', { name: 'New move' }).click()
   await expect(page.locator('.move-preview canvas')).toBeVisible()
   await page.locator('.sheet .motion-btn', { hasText: 'Spin' }).click()
   await page.locator('.sheet').getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('.sheet')).toHaveCount(0)
-  const card = page.locator('.world-card', { hasText: 'Spin' }).first()
+  const card = page.locator('.thing-card', { hasText: 'Spin' }).first()
   await expect(card).toHaveCount(1)
 
   await page.goto('/#/cartoons')
@@ -208,7 +205,7 @@ test('a scene she keeps comes back as a chip and fills the stage again', async (
 
   // And it is listed in Her world, which is how she gets back to it later.
   await page.goto('/#/world?tab=scenes')
-  const card = page.locator('.world-card', { hasText: 'The meadow nap' })
+  const card = page.locator('.thing-card', { hasText: 'The meadow nap' })
   await expect(card).toHaveCount(1)
   await expect(card.locator('.scene-count')).toHaveText('1 person')
 })
