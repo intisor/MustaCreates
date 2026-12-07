@@ -131,3 +131,84 @@ test('her own place fills the stage, and deleting it falls back', async ({ page 
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.locator('.world-card', { hasText: 'The forest' })).toHaveCount(1)
 })
+
+test('a move she made plays on the stage', async ({ page }) => {
+  await makeFigure(page)
+
+  // Make a move that is unmistakable: a big spin, quickly.
+  await page.goto('/#/world?tab=moves')
+  await page.getByRole('button', { name: 'New move' }).click()
+  await expect(page.locator('.move-preview canvas')).toBeVisible()
+  await page.locator('.sheet .motion-btn', { hasText: 'Spin' }).click()
+  await page.locator('.sheet').getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('.sheet')).toHaveCount(0)
+  const card = page.locator('.world-card', { hasText: 'Spin' }).first()
+  await expect(card).toHaveCount(1)
+
+  await page.goto('/#/cartoons')
+  await page.getByRole('button', { name: /New cartoon/ }).click()
+  await expect(page.locator('canvas.cartoon-canvas')).toBeVisible()
+
+  // Give the lead her move, then watch the stage change over time without any
+  // further input: a still image cannot do that.
+  const moveButton = page.locator('.moved-row .move-btn').first()
+  await expect(moveButton).toHaveCount(1)
+  await moveButton.click()
+  await expect(moveButton).toHaveAttribute('aria-pressed', 'true')
+
+  const shot = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('canvas.cartoon-canvas') as HTMLCanvasElement | null
+      const context = canvas?.getContext('2d')
+      if (!canvas || !context) return ''
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+      // A cheap fingerprint of the frame: enough to tell two frames apart.
+      let sum = 0
+      for (let index = 0; index < data.length; index += 997) sum = (sum + data[index]) % 100000
+      return String(sum)
+    })
+
+  const frames = new Set<string>()
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    frames.add(await shot())
+    await page.waitForTimeout(180)
+  }
+  expect(frames.size).toBeGreaterThan(1)
+})
+
+test('a scene she keeps comes back as a chip and fills the stage again', async ({ page }) => {
+  await makeFigure(page)
+  await page.goto('/#/cartoons')
+  await page.getByRole('button', { name: /New cartoon/ }).click()
+  await expect(page.locator('canvas.cartoon-canvas')).toBeVisible()
+
+  // Name the scene, keep it, and check it is offered back.
+  await page.getByLabel('Scene name').fill('The meadow nap')
+  await page.getByRole('button', { name: /Keep this scene/ }).click()
+  await expect(page.getByText('Kept “The meadow nap”')).toBeVisible()
+
+  // An empty stage offers her kept scene beside the starters.
+  await page.getByRole('button', { name: 'Add a scene' }).click()
+  const own = page.locator('.scene-chip.own', { hasText: 'The meadow nap' })
+  await expect(own).toHaveCount(1)
+  await own.click()
+  await expect.poll(() =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('canvas.cartoon-canvas') as HTMLCanvasElement | null
+      const context = canvas?.getContext('2d')
+      if (!canvas || !context) return 0
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+      let ink = 0
+      for (let index = 3; index < data.length; index += 4) {
+        if (data[index] > 10) ink += 1
+      }
+      return ink
+    }),
+  ).toBeGreaterThan(500)
+
+  // And it is listed in Her world, which is how she gets back to it later.
+  await page.goto('/#/world?tab=scenes')
+  const card = page.locator('.world-card', { hasText: 'The meadow nap' })
+  await expect(card).toHaveCount(1)
+  await expect(card.locator('.scene-count')).toHaveText('1 person')
+})

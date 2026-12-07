@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Backdrop, Character, Prop } from '../types'
+import type { SavedScene } from '../lib/cartoon'
+import { keepScene, useScene } from '../lib/world'
 import {
   MAX_HOLD_MS,
   MIN_HOLD_MS,
@@ -13,6 +15,7 @@ import {
   ensureShots,
   indexOfShot,
   moveActor,
+  setActorMotion,
   moveActorToShot,
   moveShot,
   removeActor,
@@ -29,7 +32,7 @@ import {
   type Cartoon,
 } from '../lib/cartoon'
 import { BACKGROUNDS, backgroundByName } from '../lib/scene'
-import { MOTIONS, motionByName } from '../lib/motions'
+import { MOTIONS, motionByName, moveHint, moveLength, type Move } from '../lib/motions'
 import { blobUrl, pictureUrl } from '../lib/blobUrl'
 import { navigate } from '../lib/router'
 import { characterLabel } from '../lib/names'
@@ -42,9 +45,13 @@ type Props = {
   characters: Character[]
   props: Prop[]
   backdrops: Backdrop[]
+  moves: Move[]
+  savedScenes: SavedScene[]
   onChange: (cartoon: Cartoon) => void
   onDelete: () => void
   onPlay: () => void
+  /** Keeps the current stage as a scene she can use again. */
+  onKeepScene: (scene: SavedScene) => void
   /** Pushes a step onto the undo history. */
   onCheckpoint: () => void
   canUndo: boolean
@@ -82,7 +89,10 @@ export default function CartoonEditor({
   characters,
   props,
   backdrops,
+  moves,
+  savedScenes,
   onChange,
+  onKeepScene,
   onDelete,
   onPlay,
   onCheckpoint,
@@ -104,6 +114,7 @@ export default function CartoonEditor({
   const [playing, setPlaying] = useState(true)
   const [confirming, setConfirming] = useState(false)
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  const [keepNote, setKeepNote] = useState<string | null>(null)
   const [incoming, setIncoming] = useState<Drop | null>(null)
   const [carrying, setCarrying] = useState<string | null>(null)
   const byId = useMemo(() => new Map(characters.map((item) => [item.id, item])), [characters])
@@ -282,6 +293,7 @@ export default function CartoonEditor({
         <CartoonStage
           shot={shot}
           characters={characters}
+          moves={moves}
           playing={playing}
           revision={cartoon.updatedAt}
           selectedId={selectedId}
@@ -455,6 +467,26 @@ export default function CartoonEditor({
           <p className="hint center">
             Drag a character onto the stage, or start with a scene and change it.
           </p>
+          {savedScenes.length > 0 && (
+            <div className="scene-row" role="group" aria-label="Her own scenes">
+              {savedScenes.map((scene) => (
+                <button
+                  key={scene.id}
+                  type="button"
+                  className="scene-chip own"
+                  onClick={() => {
+                    const next = useScene(cartoon, shot.id, scene)
+                    change(next)
+                    const cast = next.shots.find((item) => item.id === shot.id)?.actors ?? []
+                    setSelectedId(cast[0]?.id ?? null)
+                  }}
+                >
+                  <strong>{scene.name}</strong>
+                  <span>{scene.actors.length === 1 ? '1 person' : `${scene.actors.length} people`}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {characters.length > 0 && (
             <div className="scene-row" role="group" aria-label="Start with a scene">
               {STARTERS.map((starter) => (
@@ -630,17 +662,49 @@ export default function CartoonEditor({
               <button
                 key={item.name}
                 type="button"
-                className={`motion-btn ${selected.motion === item.name ? 'on' : ''}`}
-                aria-pressed={selected.motion === item.name}
+                className={`motion-btn ${!selected.moveId && selected.motion === item.name ? 'on' : ''}`}
+                aria-pressed={!selected.moveId && selected.motion === item.name}
                 title={item.hint}
                 onClick={() =>
-                  change(moveActor(cartoon, shot.id, selected.id, { motion: item.name }))
+                  change(
+                    setActorMotion(cartoon, shot.id, selected.id, { motion: item.name, moveId: undefined }),
+                  )
                 }
               >
                 <strong>{item.label}</strong>
               </button>
             ))}
           </div>
+          {moves.length > 0 && (
+            <>
+              <p className="hint">Or something she made up:</p>
+              <div className="motion-row moved-row" role="group" aria-label="Her own moves">
+                {moves.map((move) => (
+                  <button
+                    key={move.id}
+                    type="button"
+                    className={`motion-btn move-btn ${selected.moveId === move.id ? 'on' : ''}`}
+                    aria-pressed={selected.moveId === move.id}
+                    title={moveHint(move)}
+                    onClick={() =>
+                      change(setActorMotion(cartoon, shot.id, selected.id, { moveId: move.id }))
+                    }
+                  >
+                    <strong>{move.name || 'My move'}</strong>
+                    <span>{(moveLength(move) / 1000).toFixed(1)}s</span>
+                  </button>
+                ))}
+                <a className="motion-btn move-btn add-move" href="#/world?tab=moves">
+                  ＋ Move
+                </a>
+              </div>
+            </>
+          )}
+          {moves.length === 0 && (
+            <p className="hint">
+              She can invent a move too — <a href="#/world?tab=moves">make one in her world</a>.
+            </p>
+          )}
         </div>
       )}
 
@@ -780,6 +844,29 @@ export default function CartoonEditor({
         </div>
       </div>
 
+
+      <div className="keep-scene-row">
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() => {
+            const result = keepScene(cartoon, shot.id, shot.name ?? '')
+            if (!result.scene) {
+              // Said right here, not in a blocking pop-up: a phone dialog cannot be
+              // dismissed by a small child without losing the scene behind it.
+              setKeepNote(result.reason ?? 'Nothing to keep yet.')
+              return
+            }
+            setKeepNote(null)
+            void onKeepScene(result.scene)
+          }}
+        >
+          ★ Keep this scene
+        </button>
+        <span className="hint">
+          {keepNote ?? 'Keep this place, cast and their moves — then use it in any cartoon.'}
+        </span>
+      </div>
 
       <label className="scene-name-row">
         <span>This scene is called</span>

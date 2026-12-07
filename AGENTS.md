@@ -259,9 +259,28 @@ loaded). The animation stage is a 640 px canvas with a 9x11 skinning grid
 - IndexedDB is **v4**, adding `props` and `backdrops`. Stores are only ever added,
   never dropped.
 
+## Moves and kept scenes
+
+- A **move** (`src/lib/motions.ts`) is a named run of built-in motions plus a speed.
+  It is instructions, not a recording: no frames are stored. `resolveActorMotion` is
+  the single place that decides what an actor is doing at a time — use it rather than
+  reading `actor.motion` directly, or moves will be ignored.
+- An actor holds both `motion` and `moveId`. They stay separate so switching back to a
+  plain motion keeps the old one. Use `setActorMotion`, not `moveActor`, to change
+  either: a patch merge cannot delete a field.
+- Deleting a move calls `detachMove`, which leaves the actor's plain motion in place.
+  A move must never leave a character frozen.
+- A **kept scene** (`SavedScene`) is the drawable part of a shot: place, cast, moves
+  and words, holding character ids rather than drawings. `sceneFromShot` re-ids the
+  actors *and* relinks line speakers; `applyScene` does the same when dropping it in.
+- Both live in Her world's Moves and Scenes tabs. The editor links to them, so keep
+  `#/world?tab=moves` working.
+
 ## Do not
 
 - Do not add a backend, auth, database server, or AI calls at runtime.
 - Do not commit secrets or API keys; none are needed for this app.
 - Do not weaken tests or add lint/type suppressions to make checks pass.
 - Do not deploy or publish without the user asking.
+- Do not use `window.alert`/`confirm` for anything a child has to dismiss; say it
+  beside the control instead (see the "Keep this scene" hint).

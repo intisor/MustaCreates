@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Character } from '../types'
 import type { Cartoon } from '../lib/cartoon'
+import type { Move } from '../lib/motions'
 import {
   cartoonDuration,
   leadCharacterId,
@@ -21,6 +22,8 @@ type Props = {
   onPlay: (id: string) => void
   /** Deletes through App's deferred delete, so the Undo toast is real. */
   onDelete: (id: string) => void
+  /** Her moves, so a card shows the pose she would really see first. */
+  moves?: Move[]
 }
 
 /**
@@ -29,8 +32,17 @@ type Props = {
  * Each card is drawn by the real renderer, so what she sees is shot one — not a
  * separate thumbnail design that can drift.
  */
-export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPlay, onDelete }: Props) {
+export default function Cartoons({
+  cartoons,
+  characters,
+  onCreate,
+  onOpen,
+  onPlay,
+  onDelete,
+  moves = [],
+}: Props) {
   const sorted = [...cartoons].sort((a, b) => b.updatedAt - a.updatedAt)
+  const moveIndex = useMemo(() => new Map(moves.map((move) => [move.id, move])), [moves])
   const byId = new Map(characters.map((character) => [character.id, character]))
   /**
    * What to call a cartoon on its card. A blank title borrows the cast and the
@@ -130,6 +142,7 @@ export default function Cartoons({ cartoons, characters, onCreate, onOpen, onPla
                   lookup={lookup}
                   scratch={scratch}
                   lead={leadCharacterId(cartoon)}
+                  moves={moveIndex}
                 />
               </span>
               <span className="story-meta">
@@ -207,9 +220,10 @@ type ThumbProps = {
   lookup: (characterId: string) => ActorAsset | undefined
   scratch: { current: HTMLCanvasElement | null }
   lead: string | null
+  moves: Map<string, Move>
 }
 
-function CartoonThumb({ cartoon, lookup, scratch, lead }: ThumbProps) {
+function CartoonThumb({ cartoon, lookup, scratch, lead, moves }: ThumbProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const first = shotAt(cartoon, 0)
 
@@ -221,7 +235,10 @@ function CartoonThumb({ cartoon, lookup, scratch, lead }: ThumbProps) {
     const paint = () => {
       context.setTransform(1, 0, 0, 1, 0, 0)
       context.clearRect(0, 0, canvas.width, canvas.height)
-      renderShot(context, canvas.width, first, lookup, scratch.current!, 0, { stagger: false })
+      renderShot(context, canvas.width, first, lookup, scratch.current!, 0, {
+        stagger: false,
+        moves,
+      })
     }
     paint()
     const frame = window.requestAnimationFrame(paint)
@@ -230,7 +247,7 @@ function CartoonThumb({ cartoon, lookup, scratch, lead }: ThumbProps) {
       window.cancelAnimationFrame(frame)
       window.clearTimeout(timer)
     }
-  }, [first, lookup, scratch])
+  }, [first, lookup, scratch, moves])
 
   return (
     <>

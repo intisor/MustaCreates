@@ -104,11 +104,10 @@ the cache to v2 so the old entries are dropped on activate rather than lingering
 
 Only worth doing if the app still feels thin in real use:
 
-- **Situations and behaviours** — the two halves of the open-world ask that are not
-  built yet. Ideas that fit the current model: a named *situation* (a starter scene
-  she saves and reuses, with her own backdrop and cast) and a *behaviour* (a named
-  motion recipe — "hops", "spins", "sneaks" — that she picks per actor). Both are
-  data on top of `STARTERS` and `MOTIONS`; neither needs new storage.
+- **Situations and behaviours** — built: kept scenes (Moves and Scenes tabs in Her
+  world). Next refinements that fit the same shape: a move that also moves the actor
+  across the stage, and a saved scene that remembers the backdrop by picture rather
+  than by id.
 - **Props** — done: drawn things stand on the stage and sort by depth.
 - **Transitions** between shots (a quick fade is enough).
 - **Voice-over** — the obvious next want, but mixing audio into `MediaRecorder` is

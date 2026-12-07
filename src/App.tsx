@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Backdrop, Character, Project, Prop } from './types'
+import type { Move } from './lib/motions'
+import type { SavedScene } from './lib/cartoon'
 import type { Rig } from './lib/rig'
 import { clearBackdrop, newCartoon, pruneActor, pruneCartoon, starterCartoon, type Cartoon } from './lib/cartoon'
 import {
@@ -7,17 +9,23 @@ import {
   deleteCartoon,
   deleteCharacter,
   deleteProject,
+  deleteMove,
   deleteProp,
+  deleteSavedScene,
   loadBackdrops,
   loadCartoons,
   loadCharacters,
   loadProjects,
+  loadMoves,
   loadProps,
+  loadSavedScenes,
   saveBackdrop,
   saveCartoon,
   saveCharacter,
+  saveMove,
   saveProject,
   saveProp,
+  saveSavedScene,
 } from './db'
 import { navigate, useRoute } from './lib/router'
 import { downloadBlob, shareOrBundle } from './lib/files'
@@ -39,6 +47,8 @@ import SettingsSheet from './components/SettingsSheet'
 import World from './screens/World'
 import PropSheet from './components/PropSheet'
 import BackdropSheet from './components/BackdropSheet'
+import MoveSheet from './components/MoveSheet'
+import { adoptMove, detachMove } from './lib/world'
 
 const AUTHOR_KEY = 'mustacreates:author'
 const DEFAULT_AUTHOR = 'Mustaeenah'
@@ -57,14 +67,25 @@ type Sheet =
   | { kind: 'character'; id: string | null }
   | { kind: 'prop'; id: string | null }
   | { kind: 'backdrop'; id: string | null }
+  | { kind: 'move'; id: string | null }
 
 export default function App() {
   const route = useRoute()
+  /** #/world?tab=moves opens that tab. Links out of the editor rely on it. */
+  const worldTab = (() => {
+    const match = /[?&]tab=([a-z]+)/.exec(route)
+    const tab = match?.[1]
+    return tab === 'moves' || tab === 'scenes' || tab === 'things' || tab === 'places'
+      ? tab
+      : 'people'
+  })()
   const [projects, setProjects] = useState<Project[]>([])
   const [characters, setCharacters] = useState<Character[]>([])
   const [cartoons, setCartoons] = useState<Cartoon[]>([])
   const [props, setProps] = useState<Prop[]>([])
   const [backdrops, setBackdrops] = useState<Backdrop[]>([])
+  const [moves, setMoves] = useState<Move[]>([])
+  const [savedScenes, setSavedScenes] = useState<SavedScene[]>([])
   const [ready, setReady] = useState(false)
   const [author, setAuthor] = useState(readAuthor)
   const [sheet, setSheet] = useState<Sheet>(null)
@@ -90,20 +111,31 @@ export default function App() {
   useEffect(() => {
     let alive = true
     void (async () => {
-      const [storedProjects, storedCharacters, storedCartoons, storedProps, storedBackdrops] =
-        await Promise.all([
-          loadProjects(),
-          loadCharacters(),
-          loadCartoons(),
-          loadProps(),
-          loadBackdrops(),
-        ])
+      const [
+        storedProjects,
+        storedCharacters,
+        storedCartoons,
+        storedProps,
+        storedBackdrops,
+        storedMoves,
+        storedScenes,
+      ] = await Promise.all([
+        loadProjects(),
+        loadCharacters(),
+        loadCartoons(),
+        loadProps(),
+        loadBackdrops(),
+        loadMoves(),
+        loadSavedScenes(),
+      ])
       if (!alive) return
       setProjects(storedProjects)
       setCharacters(storedCharacters)
       setCartoons(storedCartoons)
       setProps(storedProps)
       setBackdrops(storedBackdrops)
+      setMoves(storedMoves)
+      setSavedScenes(storedScenes)
       setReady(true)
       if (navigator.storage?.persist) void navigator.storage.persist().catch(() => undefined)
     })()
@@ -354,6 +386,98 @@ export default function App() {
     })
     notify('Character saved')
   }, [notify])
+
+  const upsertMove = useCallback(
+    async (move: Move) => {
+      await saveMove(move)
+      setMoves((previous) =>
+        previous.some((item) => item.id === move.id)
+          ? previous.map((item) => (item.id === move.id ? move : item))
+          : [...previous, move],
+      )
+      notify(`${move.name || 'Move'} saved`)
+    },
+    [notify],
+  )
+
+  /**
+   * A deleted move is detached from every actor, not left dangling.
+   *
+   * The actor keeps its plain motion, which is always real, so a scene never freezes
+   * because a move went away.
+   */
+  const removeMove = useCallback(
+    (id: string) => {
+      const removed = moves.find((item) => item.id === id)
+      if (!removed) return
+      setMoves((previous) => previous.filter((item) => item.id !== id))
+      const before = cartoons
+      const detached = detachMove(before, id)
+      setCartoons(detached)
+      for (const [index, cartoon] of detached.entries()) {
+        if (cartoon !== before[index]) void saveCartoon(cartoon)
+      }
+      deleteTimers.current.set(
+        id,
+        window.setTimeout(() => {
+          deleteTimers.current.delete(id)
+          void deleteMove(id)
+        }, 6000),
+      )
+      undoToast(`${removed.name || 'Move'} deleted`, () => {
+        const pending = deleteTimers.current.get(id)
+        if (pending) window.clearTimeout(pending)
+        deleteTimers.current.delete(id)
+        setMoves((previous) =>
+          previous.some((item) => item.id === id) ? previous : [...previous, removed],
+        )
+        setCartoons(before)
+        for (const cartoon of before) void saveCartoon(cartoon)
+        void saveMove(removed)
+        notify(`${removed.name || 'Move'} is back`)
+      })
+    },
+    [cartoons, moves, notify, undoToast],
+  )
+
+  const keepScene = useCallback(
+    async (scene: SavedScene) => {
+      await saveSavedScene(scene)
+      setSavedScenes((previous) =>
+        previous.some((item) => item.id === scene.id)
+          ? previous.map((item) => (item.id === scene.id ? scene : item))
+          : [...previous, scene],
+      )
+      notify(`Kept “${scene.name}”`)
+    },
+    [notify],
+  )
+
+  const removeScene = useCallback(
+    (id: string) => {
+      const removed = savedScenes.find((item) => item.id === id)
+      if (!removed) return
+      setSavedScenes((previous) => previous.filter((item) => item.id !== id))
+      deleteTimers.current.set(
+        id,
+        window.setTimeout(() => {
+          deleteTimers.current.delete(id)
+          void deleteSavedScene(id)
+        }, 6000),
+      )
+      undoToast(`${removed.name} deleted`, () => {
+        const pending = deleteTimers.current.get(id)
+        if (pending) window.clearTimeout(pending)
+        deleteTimers.current.delete(id)
+        setSavedScenes((previous) =>
+          previous.some((item) => item.id === id) ? previous : [...previous, removed],
+        )
+        void saveSavedScene(removed)
+        notify(`${removed.name} is back`)
+      })
+    },
+    [notify, savedScenes, undoToast],
+  )
 
   const upsertProp = useCallback(async (prop: Prop) => {
     await saveProp(prop)
@@ -664,7 +788,7 @@ export default function App() {
     return <Reader project={reading} characters={characters} author={author} />
   }
   if (watching) {
-    return <Watch cartoon={watching} characters={characters} />
+    return <Watch cartoon={watching} characters={characters} moves={moves} />
   }
 
   return (
@@ -723,6 +847,9 @@ export default function App() {
             characters={characters}
             props={props}
             backdrops={backdrops}
+            moves={moves}
+            savedScenes={savedScenes}
+            onKeepScene={(scene) => void keepScene(scene)}
             onChange={(next) => {
               pushHistory(cartoon)
               updateCartoon(next)
@@ -738,6 +865,9 @@ export default function App() {
             characters={characters}
             props={props}
             backdrops={backdrops}
+            moves={moves}
+            savedScenes={savedScenes}
+            initialTab={worldTab}
             onOpenPerson={(id) => setSheet({ kind: 'character', id })}
             onCreateProp={() => setSheet({ kind: 'prop', id: null })}
             onOpenProp={(id) => setSheet({ kind: 'prop', id })}
@@ -745,6 +875,15 @@ export default function App() {
             onCreateBackdrop={() => setSheet({ kind: 'backdrop', id: null })}
             onOpenBackdrop={(id) => setSheet({ kind: 'backdrop', id })}
             onDeleteBackdrop={removeBackdrop}
+            onCreateMove={() => setSheet({ kind: 'move', id: null })}
+            onOpenMove={(id) => setSheet({ kind: 'move', id })}
+            onDeleteMove={removeMove}
+            onUseScene={(scene) => {
+              // Her kept scenes belong to a cartoon, so take her there to use one.
+              navigate('#/cartoons')
+              notify(`“${scene.name}” is ready in a cartoon.`)
+            }}
+            onDeleteScene={removeScene}
           />
         ) : view === 'cast' ? (
           <Cast characters={characters} onOpen={(id) => setSheet({ kind: 'character', id })} />
@@ -760,6 +899,7 @@ export default function App() {
           <Cartoons
             cartoons={cartoons}
             characters={characters}
+            moves={moves}
             onCreate={() => void createCartoon()}
             onOpen={(id) => navigate(`#/cartoon/${id}`)}
             onPlay={(id) => navigate(`#/watch/${id}`)}
@@ -828,6 +968,17 @@ export default function App() {
           prop={sheet.id ? props.find((item) => item.id === sheet.id) ?? null : null}
           onClose={() => setSheet(null)}
           onSave={(prop) => void upsertProp(prop)}
+        />
+      )}
+
+      {sheet?.kind === 'move' && (
+        <MoveSheet
+          move={sheet.id ? moves.find((item) => item.id === sheet.id) ?? null : null}
+          onClose={() => setSheet(null)}
+          onSave={(move) => {
+            const clean = adoptMove(move)
+            if (clean) void upsertMove(clean)
+          }}
         />
       )}
 

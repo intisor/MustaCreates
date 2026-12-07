@@ -12,7 +12,7 @@
 
 import type { Cartoon, Shot } from '../lib/cartoon'
 import { shotAtTime, speakingLines } from '../lib/cartoon'
-import { motionByName, poseAt } from '../lib/motions'
+import { motionByName, poseAt, resolveActorMotion, type Move } from '../lib/motions'
 import { backgroundByName, type BackgroundName } from '../lib/scene'
 import { fitText } from '../lib/wrap'
 import { paintActor, STAGE, type Layout } from './stage'
@@ -363,14 +363,10 @@ export type RenderOptions = {
   stagger?: boolean
   /** Her own drawn backdrops, by id. Wins over the named `background`. */
   backdrops?: Map<string, HTMLImageElement>
+  /** The moves she invented, by id. An actor with one plays it. */
+  moves?: Map<string, Move>
 }
 
-/**
- * Paints one shot at `timeMs` into that shot.
- *
- * Actors are painted back to front by `y`, so a nearer actor overlaps a farther one.
- * A reused scratch canvas keeps the skinning cost off the main canvas.
- */
 export function renderShot(
   ctx: CanvasRenderingContext2D,
   size: number,
@@ -407,11 +403,12 @@ export function renderShot(
       })
       return
     }
-    const motion = motionByName(actor.motion)
+    const offset = options.stagger === false ? 0 : index * 0.37
+    const doing = resolveActorMotion(actor, seconds + offset, options.moves)
+    const motion = motionByName(doing.motion)
     // Whole-image motions never need a skeleton, even when one is fitted.
     const useBones = motion.kind === 'bones' && asset.hasBones
-    const offset = options.stagger === false ? 0 : index * 0.37
-    paintActor(ctx, scratch, asset.layout, poseAt(actor.motion, seconds + offset), {
+    paintActor(ctx, scratch, asset.layout, poseAt(doing.motion, doing.seconds), {
       stage: size,
       x: actor.x,
       y: actor.y,
@@ -433,9 +430,10 @@ export function renderCartoonFrame(
   lookup: ActorLookup,
   scratch: HTMLCanvasElement,
   timeMs: number,
+  options: RenderOptions = {},
 ): { shot: Shot; index: number } {
   const { shot, index, into } = shotAtTime(cartoon, timeMs)
-  renderShot(ctx, size, shot, lookup, scratch, into)
+  renderShot(ctx, size, shot, lookup, scratch, into, options)
   return { shot, index }
 }
 

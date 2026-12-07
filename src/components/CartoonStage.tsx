@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Character } from '../types'
 import type { Shot } from '../lib/cartoon'
+import type { Move } from '../lib/motions'
 import { ActorAssets, type ActorAsset } from './actorAssets'
 import { makeScratch, paintSelection, renderShot } from './cartoonRender'
 import { actorBox, actorHit } from './stage'
@@ -23,6 +24,8 @@ type Props = {
   onCommit?: () => void
   /** A character being dragged from the cast tray, shown as a landing ghost. */
   incoming?: { characterId: string; x: number; y: number } | null
+  /** Her invented moves, so an actor with one really performs it. */
+  moves?: Move[]
 }
 
 type Drag =
@@ -48,6 +51,7 @@ export default function CartoonStage({
   onResize,
   onCommit,
   incoming,
+  moves,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const assets = useRef(new ActorAssets())
@@ -55,8 +59,13 @@ export default function CartoonStage({
   const scratch = useRef<HTMLCanvasElement | null>(null)
   const clock = useRef(0)
   const drag = useRef<Drag | null>(null)
-  const live = useRef({ shot, playing, selectedId, incoming })
-  live.current = { shot, playing, selectedId, incoming }
+  const live = useRef({ shot, playing, selectedId, incoming, moves })
+  live.current = { shot, playing, selectedId, incoming, moves }
+  // Built once per change, not once per frame: the loop reads it 30 times a second.
+  const moveIndex = useRef(new Map<string, Move>())
+  useEffect(() => {
+    moveIndex.current = new Map((moves ?? []).map((move) => [move.id, move]))
+  }, [moves])
 
   useEffect(() => {
     const bank = assets.current
@@ -132,7 +141,9 @@ export default function CartoonStage({
       context.clearRect(0, 0, size, size)
       // One backdrop, one pass of actors, then the overlays. Each actor's motion is
       // staggered by `renderShot`, so two actors never move in perfect lockstep.
-      renderShot(context, size, state.shot, lookup, pad, clock.current * 1000)
+      renderShot(context, size, state.shot, lookup, pad, clock.current * 1000, {
+        moves: moveIndex.current,
+      })
       if (state.selectedId) paintSelection(context, size, state.selectedId, state.shot)
       if (state.incoming) paintLanding(context, size, state.incoming)
     }

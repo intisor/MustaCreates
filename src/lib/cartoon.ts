@@ -12,7 +12,7 @@
  * Pure module: no DOM, no canvas, so all of it is unit tested in Node.
  */
 
-import { motionByName, type MotionName } from './motions'
+import { MOTIONS, motionByName, type MotionName } from './motions'
 import { backgroundByName, type BackgroundName } from './scene'
 
 export type Actor = {
@@ -36,6 +36,13 @@ export type Actor = {
   /** Faces the other way — the cheapest way to make two actors look at each other. */
   facing: 1 | -1
   motion: MotionName
+  /**
+   * One of her invented moves, which replaces `motion` when set.
+   *
+   * Kept apart from `motion` so switching to a move and back never loses the plain
+   * motion she had, and so an old cartoon still reads when the move is gone.
+   */
+  moveId?: string
 }
 
 export type Line = {
@@ -193,6 +200,106 @@ export function newShot(now = 0, id = crypto.randomUUID()): Shot {
  * `cast` is the character ids to use, in order. Missing or extra ids are tolerated:
  * a starter with no one to fill it still returns a valid, one-shot cartoon.
  */
+/**
+ * A scene she built and kept, ready to put in any cartoon.
+ *
+ * The drawable part of a shot: place, cast, where they stand, what they do, and the
+ * words. It holds character *ids*, so a saved scene never copies a drawing — change
+ * the drawing and every scene using it changes too.
+ *
+ * A saved scene that names someone she has since deleted is fine: `applyScene` skips
+ * that actor rather than leaving a hole.
+ */
+export type SavedScene = {
+  id: string
+  name: string
+  background: BackgroundName
+  backdropId?: string
+  actors: Actor[]
+  lines: Line[]
+  createdAt: number
+}
+
+/** How many actors a saved scene can carry: the same crowd the stage allows. */
+export const MAX_SAVED_ACTORS = 8
+/** A saved scene keeps a few words per actor, not a whole script. */
+export const MAX_SAVED_LINES = 6
+
+/** Reads a saved scene tolerantly, then hands back only what still makes sense. */
+export function readSavedScene(source: unknown): SavedScene | null {
+  if (!source || typeof source !== 'object') return null
+  const raw = source as Partial<SavedScene>
+  if (typeof raw.id !== 'string') return null
+  const shot = readShot(raw)
+  if (!shot) return null
+  return {
+    id: raw.id,
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : 'A scene',
+    background: shot.background,
+    ...(shot.backdropId ? { backdropId: shot.backdropId } : {}),
+    actors: shot.actors.slice(0, MAX_SAVED_ACTORS),
+    lines: shot.lines.slice(0, MAX_SAVED_LINES),
+    createdAt: Number(raw.createdAt) || Date.now(),
+  }
+}
+
+/**
+ * Turns one of her shots into something she can keep.
+ *
+ * The ids of the actors are dropped and rebuilt, because a copied scene must be its
+ * own scene: the same drawing in two cartoons, with two different places to stand.
+ */
+export function sceneFromShot(shot: Shot, name: string): SavedScene {
+  const kept = shot.actors.slice(0, MAX_SAVED_ACTORS)
+  const moved = new Map(kept.map((actor) => [actor.id, crypto.randomUUID()]))
+  return {
+    id: crypto.randomUUID(),
+    name: name.trim() || shotName(shot.name),
+    background: shot.background,
+    ...(shot.backdropId ? { backdropId: shot.backdropId } : {}),
+    actors: kept.map((actor) => ({ ...actor, id: moved.get(actor.id)! })),
+    // The words follow their speaker into the kept copy, or they would point at an
+    // actor that no longer exists and silently become a narrator box.
+    lines: shot.lines.slice(0, MAX_SAVED_LINES).map((line) => ({
+      ...line,
+      speakerId: line.speakerId ? moved.get(line.speakerId) ?? null : null,
+    })),
+    createdAt: Date.now(),
+  }
+}
+
+/**
+ * Drops a saved scene into a cartoon's current scene.
+ *
+ * It *replaces* the stage rather than adding to it, because "use this scene" should
+ * give her the scene she saved, not a piled-up mess. Her own scene name is kept, so
+ * the timeline still says what this moment is in *this* cartoon.
+ */
+export function applyScene(cartoon: Cartoon, shotId: string, scene: SavedScene): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  const cast = scene.actors.slice(0, MAX_SAVED_ACTORS).map((actor) => ({
+    ...actor,
+    id: crypto.randomUUID(),
+  }))
+  // A saved scene's speaker pointers point at the saved actors, which have new ids.
+  // Re-link by position so "who says this" survives the copy.
+  const moved = new Map(scene.actors.map((actor, index) => [actor.id, cast[index]?.id]))
+  const lines = scene.lines
+    .slice(0, MAX_SAVED_LINES)
+    .map((line) => ({
+      ...line,
+      id: crypto.randomUUID(),
+      speakerId: line.speakerId ? moved.get(line.speakerId) ?? null : null,
+    }))
+  return updateShot(cartoon, shotId, {
+    background: scene.background,
+    backdropId: scene.backdropId,
+    actors: cast,
+    lines,
+  })
+}
+
 export const STARTERS = [
   { name: 'dance', label: 'Dance party', blurb: 'Everyone dances.' },
   { name: 'chase', label: 'The chase', blurb: 'One runs, one follows.' },
@@ -459,6 +566,39 @@ export function moveActor(
         x: patch.x === undefined ? actor.x : clamp01(patch.x),
         y: reseat ? Math.max(minActorY(scale), clamp01(y)) : clamp01(y),
         scale,
+      }
+    }),
+  })
+}
+
+/**
+ * Changes what one actor is doing, by name rather than by patch.
+ *
+ * `moveActor` merges a patch, which cannot remove a field: passing `moveId: undefined`
+ * leaves the old value in place. This version sets the two fields explicitly, so
+ * picking a plain motion really does drop the move, and picking a move really does
+ * take over. They stay separate fields so switching back finds the old motion intact.
+ */
+export function setActorMotion(
+  cartoon: Cartoon,
+  shotId: string,
+  actorId: string,
+  acting: { motion?: MotionName; moveId?: string | null },
+): Cartoon {
+  const shot = cartoon.shots.find((item) => item.id === shotId)
+  if (!shot) return cartoon
+  return updateShot(cartoon, shotId, {
+    actors: shot.actors.map((actor) => {
+      if (actor.id !== actorId) return actor
+      const motion =
+        acting.motion && MOTIONS.some((item) => item.name === acting.motion)
+          ? acting.motion
+          : actor.motion
+      const { moveId: _old, ...rest } = actor
+      return {
+        ...rest,
+        motion,
+        ...(acting.moveId ? { moveId: acting.moveId } : {}),
       }
     }),
   })
@@ -800,6 +940,7 @@ function readActor(value: unknown): Actor | null {
   return {
     id: source.id,
     ...(source.kind === 'prop' ? { kind: 'prop' as const } : {}),
+    ...(typeof source.moveId === 'string' ? { moveId: source.moveId } : {}),
     characterId: source.characterId,
     x: Number.isFinite(source.x) ? clamp01(Number(source.x)) : 0.5,
     // A record saved before the drop clamp existed may hold her head off-stage;

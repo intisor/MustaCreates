@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Character } from '../types'
 import type { Cartoon } from '../lib/cartoon'
 import { cartoonDuration, mainLine, shotAtTime } from '../lib/cartoon'
 import { ActorAssets } from '../components/actorAssets'
 import { makeScratch, renderCartoonFrame } from '../components/cartoonRender'
+import type { Move } from '../lib/motions'
 import { navigate } from '../lib/router'
 import { useNarration } from '../hooks/useNarration'
 
 type Props = {
   cartoon: Cartoon
   characters: Character[]
+  moves?: Move[]
 }
 
 /**
@@ -19,13 +21,16 @@ type Props = {
  * Every drawing is loaded once before the clock starts, so the first play does not
  * begin with empty frames.
  */
-export default function Watch({ cartoon, characters }: Props) {
+export default function Watch({ cartoon, characters, moves = [] }: Props) {
   const [playing, setPlaying] = useState(true)
   const [clock, setClock] = useState(0)
   const [ready, setReady] = useState(false)
   const [readingAloud, setReadingAloud] = useState(false)
   const [ended, setEnded] = useState(false)
   const assets = useRef(new ActorAssets())
+  // One map for the whole playback: the frame effect must not rebuild it 30 times a
+  // second, so it is memoised on the list rather than on the clock.
+  const moveIndex = useMemo(() => new Map(moves.map((move) => [move.id, move])), [moves])
   const bank = useRef(new Map<string, Awaited<ReturnType<ActorAssets['asset']>>>())
 
   const total = Math.max(1, cartoonDuration(cartoon))
@@ -119,6 +124,7 @@ export default function Watch({ cartoon, characters }: Props) {
         clock={clock}
         ready={ready}
         lookup={(characterId) => bank.current.get(characterId)}
+        moves={moveIndex}
       />
 
       {!ready && <p className="watch-note">Getting ready…</p>}
@@ -191,13 +197,14 @@ type CanvasProps = {
   cartoon: Cartoon
   clock: number
   ready: boolean
+  moves: Map<string, Move>
   lookup: (characterId: string) => ReturnType<ActorAssets['asset']> extends Promise<infer T>
     ? T | undefined
     : never
 }
 
 /** The frame itself. Kept apart so the player's chrome re-renders cheaply. */
-function WatchCanvas({ cartoon, clock, ready, lookup }: CanvasProps) {
+function WatchCanvas({ cartoon, clock, ready, lookup, moves }: CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const scratch = useRef<HTMLCanvasElement | null>(null)
 
@@ -209,8 +216,10 @@ function WatchCanvas({ cartoon, clock, ready, lookup }: CanvasProps) {
     context.setTransform(1, 0, 0, 1, 0, 0)
     context.clearRect(0, 0, canvas.width, canvas.height)
     if (!ready) return
-    renderCartoonFrame(context, canvas.width, cartoon, lookup, scratch.current, clock)
-  }, [cartoon, clock, ready, lookup])
+    renderCartoonFrame(context, canvas.width, cartoon, lookup, scratch.current, clock, {
+      moves,
+    })
+  }, [cartoon, clock, ready, lookup, moves])
 
   return (
     <canvas

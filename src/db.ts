@@ -1,5 +1,6 @@
 import type { Backdrop, Character, Project, Prop } from './types'
-import type { Cartoon } from './lib/cartoon'
+import { readSavedScene, type Cartoon, type SavedScene } from './lib/cartoon'
+import { readMove, type Move } from './lib/motions'
 import type { Scene } from './lib/scene'
 import { legacySceneToCartoon, readCartoon } from './lib/cartoon'
 
@@ -11,13 +12,15 @@ const DB_NAME = 'mustacreates'
  * Bumping the version is how an app that is already installed on her phone gains a
  * new store: the upgrade runs once, and the existing stories are left untouched.
  */
-const DB_VERSION = 4
+const DB_VERSION = 5
 const PROJECTS = 'projects'
 const CHARACTERS = 'characters'
 const SCENES = 'scenes'
 const CARTOONS = 'cartoons'
 const PROPS = 'props'
 const BACKDROPS = 'backdrops'
+const MOVES = 'moves'
+const SAVED_SCENES = 'savedScenes'
 
 let dbPromise: Promise<IDBDatabase> | null = null
 let openHandle: IDBDatabase | null = null
@@ -39,6 +42,9 @@ function openDb(): Promise<IDBDatabase> {
         // A new store per kind, so a broken prop can never cost her a cartoon.
         if (!db.objectStoreNames.contains(PROPS)) db.createObjectStore(PROPS, { keyPath: 'id' })
         if (!db.objectStoreNames.contains(BACKDROPS)) db.createObjectStore(BACKDROPS, { keyPath: 'id' })
+        // v5: the behaviours and situations she invents — moves and saved scenes.
+        if (!db.objectStoreNames.contains(MOVES)) db.createObjectStore(MOVES, { keyPath: 'id' })
+        if (!db.objectStoreNames.contains(SAVED_SCENES)) db.createObjectStore(SAVED_SCENES, { keyPath: 'id' })
 
         if (!db.objectStoreNames.contains(CARTOONS)) {
           const cartoons = db.createObjectStore(CARTOONS, { keyPath: 'id' })
@@ -182,4 +188,32 @@ export async function saveBackdrop(backdrop: Backdrop): Promise<void> {
 
 export async function deleteBackdrop(id: string): Promise<void> {
   await fromRequest((await objectStore(BACKDROPS, 'readwrite')).delete(id))
+}
+
+export async function loadMoves(): Promise<Move[]> {
+  const stored = await fromRequest<unknown[]>((await objectStore(MOVES, 'readonly')).getAll())
+  return stored.map((item) => readMove(item)).filter((item): item is Move => item !== null)
+}
+
+export async function saveMove(move: Move): Promise<void> {
+  await fromRequest((await objectStore(MOVES, 'readwrite')).put(move))
+}
+
+export async function deleteMove(id: string): Promise<void> {
+  await fromRequest((await objectStore(MOVES, 'readwrite')).delete(id))
+}
+
+export async function loadSavedScenes(): Promise<SavedScene[]> {
+  const stored = await fromRequest<unknown[]>((await objectStore(SAVED_SCENES, 'readonly')).getAll())
+  return stored
+    .map((item) => readSavedScene(item))
+    .filter((item): item is SavedScene => item !== null)
+}
+
+export async function saveSavedScene(scene: SavedScene): Promise<void> {
+  await fromRequest((await objectStore(SAVED_SCENES, 'readwrite')).put(scene))
+}
+
+export async function deleteSavedScene(id: string): Promise<void> {
+  await fromRequest((await objectStore(SAVED_SCENES, 'readwrite')).delete(id))
 }

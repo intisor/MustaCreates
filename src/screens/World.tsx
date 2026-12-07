@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import type { Backdrop, Prop } from '../types'
+import type { SavedScene } from '../lib/cartoon'
+import type { Move } from '../lib/motions'
+import { moveHint, moveLength } from '../lib/motions'
 import { blobUrl, pictureUrl } from '../lib/blobUrl'
 import { backgroundByName } from '../lib/scene'
 import { characterLabel } from '../lib/names'
@@ -9,6 +12,10 @@ type Props = {
   characters: Character[]
   props: Prop[]
   backdrops: Backdrop[]
+  moves: Move[]
+  savedScenes: SavedScene[]
+  /** Which tab to open on, so #/world?tab=moves lands where she was sent. */
+  initialTab?: Tab
   onOpenPerson: (id: string) => void
   onCreateProp: () => void
   onOpenProp: (id: string) => void
@@ -16,9 +23,14 @@ type Props = {
   onCreateBackdrop: () => void
   onOpenBackdrop: (id: string) => void
   onDeleteBackdrop: (id: string) => void
+  onCreateMove: () => void
+  onOpenMove: (id: string) => void
+  onDeleteMove: (id: string) => void
+  onUseScene: (scene: SavedScene) => void
+  onDeleteScene: (id: string) => void
 }
 
-type Tab = 'people' | 'things' | 'places'
+type Tab = 'people' | 'things' | 'places' | 'moves' | 'scenes'
 
 /**
  * Her world in one place: the people she drew, the things she drew, and the places
@@ -29,6 +41,9 @@ export default function World({
   characters,
   props,
   backdrops,
+  moves,
+  savedScenes,
+  initialTab = 'people',
   onOpenPerson,
   onCreateProp,
   onOpenProp,
@@ -36,8 +51,13 @@ export default function World({
   onCreateBackdrop,
   onOpenBackdrop,
   onDeleteBackdrop,
+  onCreateMove,
+  onOpenMove,
+  onDeleteMove,
+  onUseScene,
+  onDeleteScene,
 }: Props) {
-  const [tab, setTab] = useState<Tab>('people')
+  const [tab, setTab] = useState<Tab>(initialTab)
 
   return (
     <section>
@@ -76,6 +96,24 @@ export default function World({
           onClick={() => setTab('places')}
         >
           Places <span>{backdrops.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'moves'}
+          className={tab === 'moves' ? 'on' : ''}
+          onClick={() => setTab('moves')}
+        >
+          Moves <span>{moves.length}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'scenes'}
+          className={tab === 'scenes' ? 'on' : ''}
+          onClick={() => setTab('scenes')}
+        >
+          Scenes <span>{savedScenes.length}</span>
         </button>
       </div>
 
@@ -148,6 +186,86 @@ export default function World({
               <span className="world-name">New thing</span>
             </button>
           </div>
+        </>
+      )}
+
+      {tab === 'moves' && (
+        <>
+          {moves.length === 0 && (
+            <p className="hint center world-blank">
+              No moves yet. A move is a little routine — hop, hop, spin — that any
+              character can do.
+            </p>
+          )}
+          <div className="world-grid">
+            {moves.map((move) => (
+              <div key={move.id} className="world-card move-card">
+                <button
+                  type="button"
+                  className="world-art move-art"
+                  onClick={() => onOpenMove(move.id)}
+                  aria-label={`Edit ${move.name}`}
+                >
+                  <span className="move-glyph">↻</span>
+                  <span className="move-secs">{(moveLength(move) / 1000).toFixed(1)}s</span>
+                </button>
+                <span className="world-name">{move.name || moveHint(move)}</span>
+                <button
+                  type="button"
+                  className="world-drop"
+                  aria-label={`Delete ${move.name || 'this move'}`}
+                  onClick={() => onDeleteMove(move.id)}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            <button type="button" className="world-card add-move" onClick={onCreateMove}>
+              <div className="world-art">+</div>
+              <span className="world-name">New move</span>
+            </button>
+          </div>
+        </>
+      )}
+
+      {tab === 'scenes' && (
+        <>
+          {savedScenes.length === 0 && (
+            <p className="hint center world-blank">
+              No kept scenes yet. Build a scene in a cartoon, then tap “Keep this scene” —
+              it turns up here, ready to use again.
+            </p>
+          )}
+          <div className="world-grid">
+            {savedScenes.map((scene) => (
+              <div key={scene.id} className="world-card scene-card">
+                <button
+                  type="button"
+                  className="world-art scene-art"
+                  onClick={() => onUseScene(scene)}
+                  aria-label={`Use ${scene.name}`}
+                >
+                  <span className="scene-glyph">★</span>
+                  <span className="scene-count">
+                    {scene.actors.length === 1 ? '1' : scene.actors.length} {scene.actors.length === 1 ? 'person' : 'people'}
+                  </span>
+                </button>
+                <span className="world-name">{scene.name}</span>
+                <button
+                  type="button"
+                  className="world-drop"
+                  aria-label={`Delete ${scene.name}`}
+                  onClick={() => onDeleteScene(scene.id)}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+          <p className="hint">
+            To use one, open a cartoon, pick an empty scene, and it appears beside the
+            starters. Keep a scene from the cartoon editor with “Keep this scene”.
+          </p>
         </>
       )}
 
