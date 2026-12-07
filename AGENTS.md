@@ -241,6 +241,24 @@ loaded). The animation stage is a 640 px canvas with a 9x11 skinning grid
   "More about her" in `CharacterSheet`. A blank name gets a friendly name from
   `NAME_DECK`, never "Unnamed".
 
+## Her world
+
+- The bottom tab is **Her world** (`#/world`), with People / Things / Places. `#/cast`
+  still works and is still the character sheet route, so old links and specs keep
+  working. E2E specs navigate with `page.goto('/#/cast')`, not a tab click.
+- A **thing** (a prop) is an `Actor` with `kind: 'prop'`. That means it sorts by `y`
+  like a person, but the renderer paints it with `poseAt('idle', 0)` and no bones,
+  and its ring has only Size and Bye. Never give a prop Talk/Turn.
+- A **place** is `Shot.backdropId`, which wins over the named `background`. Deleting
+  it goes through `clearBackdrop`, so the scene falls back to its real named
+  background rather than a blank stage.
+- Drawn places are centre-cropped to a square at 1024 px (`squarePicture` in
+  `BackdropSheet`) — a backdrop fills the stage, so it must not be stretched.
+- `pruneActor` removes one character or prop from every shot and silences lines
+  they spoke. Deleting a prop and deleting a character both use it.
+- IndexedDB is **v4**, adding `props` and `backdrops`. Stores are only ever added,
+  never dropped.
+
 ## Do not
 
 - Do not add a backend, auth, database server, or AI calls at runtime.

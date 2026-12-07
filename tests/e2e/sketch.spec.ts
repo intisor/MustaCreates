@@ -5,7 +5,7 @@ test.use({ viewport: { width: 480, height: 900 } })
 
 async function openSketchPad(page: Page) {
   await page.goto('/')
-  await page.getByRole('link', { name: 'Cast' }).click()
+  await page.goto('/#/cast')
   await page.getByRole('button', { name: /New character/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()
   const pad = page.locator('.sketch-layer')

@@ -1,4 +1,4 @@
-import type { Character, Project } from './types'
+import type { Backdrop, Character, Project, Prop } from './types'
 import type { Cartoon } from './lib/cartoon'
 import type { Scene } from './lib/scene'
 import { legacySceneToCartoon, readCartoon } from './lib/cartoon'
@@ -11,11 +11,13 @@ const DB_NAME = 'mustacreates'
  * Bumping the version is how an app that is already installed on her phone gains a
  * new store: the upgrade runs once, and the existing stories are left untouched.
  */
-const DB_VERSION = 3
+const DB_VERSION = 4
 const PROJECTS = 'projects'
 const CHARACTERS = 'characters'
 const SCENES = 'scenes'
 const CARTOONS = 'cartoons'
+const PROPS = 'props'
+const BACKDROPS = 'backdrops'
 
 let dbPromise: Promise<IDBDatabase> | null = null
 let openHandle: IDBDatabase | null = null
@@ -32,6 +34,11 @@ function openDb(): Promise<IDBDatabase> {
         // The old scene store is kept, never dropped: throwing away her work during
         // an upgrade is the one thing a migration must not do.
         if (!db.objectStoreNames.contains(SCENES)) db.createObjectStore(SCENES, { keyPath: 'id' })
+
+        // v4: the things she draws that are not characters — props and backdrops.
+        // A new store per kind, so a broken prop can never cost her a cartoon.
+        if (!db.objectStoreNames.contains(PROPS)) db.createObjectStore(PROPS, { keyPath: 'id' })
+        if (!db.objectStoreNames.contains(BACKDROPS)) db.createObjectStore(BACKDROPS, { keyPath: 'id' })
 
         if (!db.objectStoreNames.contains(CARTOONS)) {
           const cartoons = db.createObjectStore(CARTOONS, { keyPath: 'id' })
@@ -151,4 +158,28 @@ export function forgetDatabase(): void {
   openHandle?.close()
   openHandle = null
   dbPromise = null
+}
+
+export async function loadProps(): Promise<Prop[]> {
+  return fromRequest<Prop[]>((await objectStore(PROPS, 'readonly')).getAll())
+}
+
+export async function saveProp(prop: Prop): Promise<void> {
+  await fromRequest((await objectStore(PROPS, 'readwrite')).put(prop))
+}
+
+export async function deleteProp(id: string): Promise<void> {
+  await fromRequest((await objectStore(PROPS, 'readwrite')).delete(id))
+}
+
+export async function loadBackdrops(): Promise<Backdrop[]> {
+  return fromRequest<Backdrop[]>((await objectStore(BACKDROPS, 'readonly')).getAll())
+}
+
+export async function saveBackdrop(backdrop: Backdrop): Promise<void> {
+  await fromRequest((await objectStore(BACKDROPS, 'readwrite')).put(backdrop))
+}
+
+export async function deleteBackdrop(id: string): Promise<void> {
+  await fromRequest((await objectStore(BACKDROPS, 'readwrite')).delete(id))
 }

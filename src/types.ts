@@ -32,3 +32,34 @@ export type Project = {
   createdAt: number
   updatedAt: number
 }
+
+/**
+ * A thing she made that is not a character: a tree, a rocket, a sandwich.
+ *
+ * Props are the second half of the same idea. A character is drawn once and used
+ * everywhere, so a prop is too — but a prop never talks or walks, it just sits in a
+ * scene where she puts it. `sprite` is the cut-out drawing, exactly like a character's.
+ */
+export type Prop = {
+  id: string
+  name: string
+  sprite: Blob | null
+  createdAt: number
+  updatedAt: number
+}
+
+/**
+ * A backdrop she drew herself.
+ *
+ * One picture fills a whole scene. Stored as a plain drawing rather than a cut-out,
+ * because a backdrop is meant to be a picture, not a sticker. `name` is what appears
+ * on the background picker, beside Paper and Night.
+ */
+export type Backdrop = {
+  id: string
+  name: string
+  /** The picture, already cropped square so it fills the stage without distortion. */
+  image: Blob | null
+  createdAt: number
+  updatedAt: number
+}

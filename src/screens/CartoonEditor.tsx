@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import type { Character } from '../types'
+import type { Backdrop, Character, Prop } from '../types'
 import {
   MAX_HOLD_MS,
   MIN_HOLD_MS,
@@ -30,7 +30,7 @@ import {
 } from '../lib/cartoon'
 import { BACKGROUNDS, backgroundByName } from '../lib/scene'
 import { MOTIONS, motionByName } from '../lib/motions'
-import { pictureUrl } from '../lib/blobUrl'
+import { blobUrl, pictureUrl } from '../lib/blobUrl'
 import { navigate } from '../lib/router'
 import { characterLabel } from '../lib/names'
 import CartoonStage from '../components/CartoonStage'
@@ -40,6 +40,8 @@ import AutoTextarea from '../components/AutoTextarea'
 type Props = {
   cartoon: Cartoon
   characters: Character[]
+  props: Prop[]
+  backdrops: Backdrop[]
   onChange: (cartoon: Cartoon) => void
   onDelete: () => void
   onPlay: () => void
@@ -78,6 +80,8 @@ const RING_HELP: Record<'talk' | 'size' | 'turn' | 'bye', string> = {
 export default function CartoonEditor({
   cartoon,
   characters,
+  props,
+  backdrops,
   onChange,
   onDelete,
   onPlay,
@@ -103,6 +107,8 @@ export default function CartoonEditor({
   const [incoming, setIncoming] = useState<Drop | null>(null)
   const [carrying, setCarrying] = useState<string | null>(null)
   const byId = useMemo(() => new Map(characters.map((item) => [item.id, item])), [characters])
+  // Props are drawn like characters but named and handled differently.
+  const propById = useMemo(() => new Map(props.map((item) => [item.id, item])), [props])
 
   const shot = cartoon.shots.find((item) => item.id === shotId) ?? cartoon.shots[0]
   const shotIndex = Math.max(0, indexOfShot(cartoon, shot?.id ?? ''))
@@ -130,6 +136,7 @@ export default function CartoonEditor({
 
   const nameOf = (actorId: string) => {
     const actor = shot?.actors.find((item) => item.id === actorId)
+    if (actor?.kind === 'prop') return propById.get(actor.characterId)?.name ?? 'A thing'
     const character = actor ? byId.get(actor.characterId) : undefined
     const index = actor && shot ? shot.actors.indexOf(actor) : 0
     // A crowd can hold the same character twice; number them so the pickers stay clear.
@@ -147,9 +154,9 @@ export default function CartoonEditor({
 
   /** Adds her where the finger is, and opens the words box: the flow she expects. */
   const dropActor = useCallback(
-    (characterId: string, x: number, y: number) => {
+    (characterId: string, x: number, y: number, kind: 'character' | 'prop' = 'character') => {
       if (!shot) return
-      const next = addActor(cartoon, shot.id, characterId, crypto.randomUUID(), { x, y })
+      const next = addActor(cartoon, shot.id, characterId, crypto.randomUUID(), { x, y }, kind)
       const added = next.shots
         .find((item) => item.id === shot.id)
         ?.actors.slice(-1)[0]
@@ -269,7 +276,7 @@ export default function CartoonEditor({
             (event.clientY - rect.top) / rect.height,
             crowdScale(shot.actors.length),
           )
-          dropActor(id, spot.x, spot.y)
+          dropActor(id, spot.x, spot.y, propById.has(id) ? 'prop' : 'character')
         }}
       >
         <CartoonStage
@@ -310,6 +317,7 @@ export default function CartoonEditor({
             role="group"
             aria-label={`${nameOf(selected.id)} tools`}
           >
+            {selected.kind !== 'prop' && (
             <button
               type="button"
               className="ring-btn say"
@@ -328,6 +336,7 @@ export default function CartoonEditor({
             >
               💬<span>Talk</span>
             </button>
+            )}
             <button
               type="button"
               className="ring-btn size"
@@ -337,6 +346,7 @@ export default function CartoonEditor({
             >
               ⤢<span>Size</span>
             </button>
+            {selected.kind !== 'prop' && (
             <button
               type="button"
               className="ring-btn turn"
@@ -352,6 +362,7 @@ export default function CartoonEditor({
             >
               ⇄<span>Turn</span>
             </button>
+            )}
             <button
               type="button"
               className="ring-btn bye"
@@ -511,6 +522,40 @@ export default function CartoonEditor({
           <span>New</span>
         </a>
       </div>
+
+      {props.length > 0 && (
+        <div className="cast-tray things-tray" role="group" aria-label="Things she can put on stage">
+          {props.map((prop) => {
+            const url = pictureUrl(prop)
+            return (
+              <button
+                key={prop.id}
+                type="button"
+                className="tray-chip thing-chip"
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.setData(DRAG_TYPE, prop.id)
+                  event.dataTransfer.effectAllowed = 'copy'
+                  setCarrying(prop.id)
+                }}
+                onDragEnd={() => {
+                  setCarrying(null)
+                  setIncoming(null)
+                }}
+                onClick={() => dropActor(prop.id, 0.5, 0.94, 'prop')}
+                title={`Drag ${prop.name} onto the stage`}
+              >
+                {url ? <img src={url} alt="" /> : <span className="cast-initial">{prop.name.slice(0, 1)}</span>}
+                <span>{prop.name}</span>
+              </button>
+            )
+          })}
+          <a className="tray-chip tray-add" href="#/world">
+            <span className="cast-initial">＋</span>
+            <span>Thing</span>
+          </a>
+        </div>
+      )}
 
       <div className="stage-actions">
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicking(!picking)}>
@@ -707,6 +752,31 @@ export default function CartoonEditor({
               <span>{item.label}</span>
             </button>
           ))}
+          {backdrops.map((backdrop) => {
+            const url = blobUrl(backdrop.image)
+            return (
+              <button
+                key={backdrop.id}
+                type="button"
+                className={`bg-chip drawn ${shot.backdropId === backdrop.id ? 'on' : ''}`}
+                aria-pressed={shot.backdropId === backdrop.id}
+                aria-label={backdrop.name}
+                title={backdrop.name}
+                onClick={() =>
+                  change(
+                    updateShot(cartoon, shot.id, {
+                      backdropId: shot.backdropId === backdrop.id ? undefined : backdrop.id,
+                    }),
+                  )
+                }
+              >
+                {url ? <img src={url} alt="" /> : <span>{backdrop.name}</span>}
+              </button>
+            )
+          })}
+          <a className="bg-chip add-place" href="#/world" title="Draw a place" aria-label="Draw a place">
+            ＋
+          </a>
         </div>
       </div>
 

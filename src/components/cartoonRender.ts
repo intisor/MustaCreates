@@ -361,6 +361,8 @@ function drawOne(
 export type RenderOptions = {
   /** A per-actor vertical offset, so a crowded stage does not move in lockstep. */
   stagger?: boolean
+  /** Her own drawn backdrops, by id. Wins over the named `background`. */
+  backdrops?: Map<string, HTMLImageElement>
 }
 
 /**
@@ -379,13 +381,32 @@ export function renderShot(
   options: RenderOptions = {},
 ): void {
   ctx.save()
-  paintBackdrop(ctx, size, shot.background)
+  const drawn = shot.backdropId ? options.backdrops?.get(shot.backdropId) : undefined
+  if (drawn && drawn.complete && drawn.naturalWidth > 0) {
+    // Fills the square, centre-cropped: a backdrop is a place, not a sticker.
+    ctx.drawImage(drawn, 0, 0, size, size)
+  } else {
+    paintBackdrop(ctx, size, shot.background)
+  }
 
   const seconds = timeMs / 1000
   const ordered = [...shot.actors].sort((a, b) => a.y - b.y)
   ordered.forEach((actor, index) => {
     const asset = lookup(actor.characterId)
     if (!asset?.layout) return
+    // A prop is furniture: it never gets a skeleton or an animation, whatever
+    // motion a copied record happens to carry.
+    if (actor.kind === 'prop') {
+      paintActor(ctx, scratch, asset.layout, poseAt('idle', 0), {
+        stage: size,
+        x: actor.x,
+        y: actor.y,
+        scale: actor.scale,
+        facing: actor.facing,
+        useBones: false,
+      })
+      return
+    }
     const motion = motionByName(actor.motion)
     // Whole-image motions never need a skeleton, even when one is fitted.
     const useBones = motion.kind === 'bones' && asset.hasBones

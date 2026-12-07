@@ -2942,3 +2942,192 @@ button:active {
   outline: 2px solid var(--coral-deep);
   outline-offset: 1px;
 }
+
+/* ---------- Her world: people, things and places ---------- */
+
+.world-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.world-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.world-tabs button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: #fffdf8;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.world-tabs button span {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(27, 23, 38, 0.08);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.world-tabs button.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff8ef;
+}
+
+.world-tabs button.on span {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.world-blank {
+  margin-bottom: 14px;
+}
+
+.world-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+}
+
+.world-card {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.world-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 6px;
+  border: 0;
+  border-radius: 10px;
+  background: #f7f1e8;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 26px;
+  font-weight: 800;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.world-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.world-name {
+  overflow: hidden;
+  padding: 0 2px;
+  font-size: 11.5px;
+  font-weight: 750;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.world-drop {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.add-thing,
+.add-place {
+  border-style: dashed;
+  background: #fffdf8;
+}
+
+.add-thing .world-art,
+.add-place .world-art {
+  background: none;
+  border: 1.5px dashed var(--line);
+}
+
+.built-in-art {
+  background: linear-gradient(160deg, #eaf4ff, #fff3e2 55%, #f4e7ff);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.built-in .world-name {
+  white-space: normal;
+  line-height: 1.25;
+  font-weight: 650;
+  color: var(--ink-soft);
+}
+
+.world-card.world-card {
+  /* People keep the cast-card look; this only guarantees the grid height. */
+  min-height: 0;
+}
+
+/* A drawn place in the background picker. */
+.bg-chip.drawn {
+  padding: 0;
+  overflow: hidden;
+}
+
+.bg-chip.drawn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bg-chip.add-place {
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+  color: var(--ink-soft);
+  font-size: 17px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.things-tray {
+  margin-top: -4px;
+}
+
+.thing-chip img {
+  object-fit: contain;
+}
+
+.backdrop-stage {
+  aspect-ratio: 1;
+}
+
+.backdrop-stage .sticker-img {
+  object-fit: cover;
+}

@@ -4,7 +4,7 @@ import { sketchPng } from './fixture'
 test.use({ viewport: { width: 480, height: 900 } })
 
 async function addCharacter(page: Page, name: string) {
-  await page.getByRole('link', { name: 'Cast' }).click()
+  await page.goto('/#/cast')
   await page.getByRole('button', { name: /New character/ }).click()
   const sheet = page.locator('.sheet')
   await sheet.getByLabel('Name').fill(name)

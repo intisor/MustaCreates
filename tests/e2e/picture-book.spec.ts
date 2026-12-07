@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 async function addCharacter(page: Page, name: string) {
-  await page.getByRole('link', { name: 'Cast' }).click()
+  await page.goto('/#/cast')
   await page.getByRole('button', { name: /New character/ }).click()
   const sheet = page.locator('.sheet')
   await sheet.getByLabel('Name').fill(name)
@@ -40,7 +40,7 @@ test('deleting a character can be undone, and Undo really restores her', async (
   await page.getByRole('button', { name: /All stories/ }).click()
 
   // Delete her from the cast sheet.
-  await page.getByRole('link', { name: 'Cast' }).click()
+  await page.goto('/#/cast')
   await page.locator('.cast-card', { hasText: 'Zara' }).click()
   const sheet = page.locator('.sheet')
   await sheet.getByRole('button', { name: 'Delete character' }).click()
@@ -63,7 +63,7 @@ test('deleting a character can be undone, and Undo really restores her', async (
   await page.reload()
   // A reload keeps us inside the story editor, which hides the tab bar.
   await page.getByRole('button', { name: /All stories/ }).click()
-  await page.getByRole('link', { name: 'Cast' }).click()
+  await page.goto('/#/cast')
   await expect(page.locator('.cast-card', { hasText: 'Zara' })).toHaveCount(1, { timeout: 15_000 })
 })
 

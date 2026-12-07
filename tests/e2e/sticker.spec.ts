@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 async function openNewCharacter(page: Page) {
   await page.goto('/')
-  await page.getByRole('link', { name: 'Cast' }).click()
+  await page.goto('/#/cast')
   await page.getByRole('button', { name: /New character/ }).click()
   const sheet = page.locator('.sheet')
   await expect(sheet).toBeVisible()

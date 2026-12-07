@@ -18,6 +18,15 @@ import { backgroundByName, type BackgroundName } from './scene'
 export type Actor = {
   id: string
   characterId: string
+  /**
+   * What kind of thing this is. Absent means a character, so every cartoon made
+   * before props existed still reads correctly.
+   *
+   * A prop is an actor with no lines, no motions and no bones: it stands there.
+   * Keeping one table for both means a dropped tree goes behind the person in
+   * front of it, exactly like she would expect.
+   */
+  kind?: 'character' | 'prop'
   /** Horizontal centre, 0 = left edge, 1 = right edge. */
   x: number
   /** Where the feet sit, 0 = top of the frame, 1 = the floor line. */
@@ -41,6 +50,13 @@ export type Shot = {
   /** A plain name she can recognise, like "The chase". Optional for old records. */
   name?: string
   background: BackgroundName
+  /**
+   * One of her own drawn backdrops, which wins over `background` when set.
+   *
+   * `background` stays a valid named scene underneath, so removing the backdrop
+   * falls back to something real rather than a blank stage.
+   */
+  backdropId?: string
   actors: Actor[]
   /** Stored as a list so a second line is additive, not a migration. */
   lines: Line[]
@@ -311,6 +327,9 @@ export const ACTOR_BOX_HEIGHT = 0.94
  * `y` to a constant ignored scale: at 0.52 the old floor of 0.2 left her head at
  * y = -0.29, off the top of the frame and hidden behind the bubbles.
  */
+/** Props do not walk, talk or breathe: they are furniture for a scene. */
+export const PROP_MOTION: MotionName = 'idle'
+
 export function minActorY(scale: number): number {
   return clamp01(ACTOR_BOX_HEIGHT * clampScale(scale))
 }
@@ -341,6 +360,7 @@ export function addActor(
   characterId: string,
   id = crypto.randomUUID(),
   at?: { x: number; y: number; scale?: number },
+  kind: 'character' | 'prop' = 'character',
 ): Cartoon {
   const shot = cartoon.shots.find((item) => item.id === shotId)
   if (!shot) return cartoon
@@ -349,13 +369,14 @@ export function addActor(
   const spot = at ? clampDropSpot(at.x, at.y, scale) : { x: fallback.x, y: fallback.y }
   const actor: Actor = {
     id,
+    ...(kind === 'prop' ? { kind } : {}),
     characterId,
     x: spot.x,
     y: spot.y,
     scale,
     facing: 1,
     // Motions are chosen by the renderer at paint time; `idle` is the safe default.
-    motion: 'idle',
+    motion: PROP_MOTION,
   }
   return updateShot(cartoon, shotId, { actors: [...shot.actors, actor] })
 }
@@ -643,6 +664,39 @@ export function shotAtTime(cartoon: Cartoon, timeMs: number): { shot: Shot; inde
 }
 
 /** Drops actors whose character was deleted, from every shot. */
+/** Takes one actor off every shot: used when a character or a prop is deleted. */
+export function pruneActor(cartoon: Cartoon, actorOrCharacterId: string): Cartoon {
+  let changed = false
+  const shots = cartoon.shots.map((shot) => {
+    const actors = shot.actors.filter(
+      (actor) => actor.id !== actorOrCharacterId && actor.characterId !== actorOrCharacterId,
+    )
+    if (actors.length === shot.actors.length) return shot
+    changed = true
+    const ids = new Set(actors.map((actor) => actor.id))
+    return {
+      ...shot,
+      actors,
+      lines: shot.lines.map((line) =>
+        line.speakerId && !ids.has(line.speakerId) ? { ...line, speakerId: null } : line,
+      ),
+    }
+  })
+  return changed ? { ...cartoon, shots, updatedAt: Date.now() } : cartoon
+}
+
+/** Falls back to the named background when a drawn place is deleted. */
+export function clearBackdrop(cartoon: Cartoon, backdropId: string): Cartoon {
+  let changed = false
+  const shots = cartoon.shots.map((shot) => {
+    if (shot.backdropId !== backdropId) return shot
+    changed = true
+    const { backdropId: _gone, ...rest } = shot
+    return rest
+  })
+  return changed ? { ...cartoon, shots, updatedAt: Date.now() } : cartoon
+}
+
 export function pruneCartoon(cartoon: Cartoon, characterIds: string[]): Cartoon {
   const alive = new Set(characterIds)
   let changed = false
@@ -745,6 +799,7 @@ function readActor(value: unknown): Actor | null {
   const scale = Number.isFinite(source.scale) ? clampScale(Number(source.scale)) : 0.52
   return {
     id: source.id,
+    ...(source.kind === 'prop' ? { kind: 'prop' as const } : {}),
     characterId: source.characterId,
     x: Number.isFinite(source.x) ? clamp01(Number(source.x)) : 0.5,
     // A record saved before the drop clamp existed may hold her head off-stage;
@@ -796,6 +851,7 @@ export function readShot(value: unknown): Shot | null {
     id: source.id,
     // Old shots have no name; the card falls back to "New scene".
     ...(typeof source.name === 'string' ? { name: source.name } : {}),
+    ...(typeof source.backdropId === 'string' ? { backdropId: source.backdropId } : {}),
     background: backgroundByName(source.background).name,
     actors,
     // A line whose speaker was deleted becomes a narrator box, not a dangling id.

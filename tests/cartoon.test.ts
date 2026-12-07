@@ -37,7 +37,10 @@ import {
   setAllMotions,
   speakingLines,
   updateLine,
+  pruneActor,
   pruneCartoon,
+  clearBackdrop,
+  PROP_MOTION,
   readCartoon,
   removeActor,
   removeShot,
@@ -660,5 +663,79 @@ describe('legacySceneToCartoon', () => {
   it('rejects a record that cannot be a scene', () => {
     expect(legacySceneToCartoon({ broken: true })).toBeNull()
     expect(legacySceneToCartoon(undefined)).toBeNull()
+  })
+})
+
+describe('things and places', () => {
+  /** A cartoon with one scene holding one person and one thing. */
+  const withProp = () => {
+    const blank = newCartoon()
+    const first = addActor(blank, blank.shots[0].id, 'c1')
+    return addActor(first, first.shots[0].id, 'tree', undefined, undefined, 'prop')
+  }
+
+  it('marks a prop as a prop and keeps the old records as characters', () => {
+    const cartoon = withProp()
+    const [person, prop] = cartoon.shots[0].actors
+    expect(person.kind).toBeUndefined()
+    expect(prop.kind).toBe('prop')
+    expect(prop.motion).toBe(PROP_MOTION)
+    expect(prop.characterId).toBe('tree')
+  })
+
+  it('treats an added person as a person unless told otherwise', () => {
+    const blank = newCartoon()
+    const one = addActor(blank, blank.shots[0].id, 'c1')
+    expect(one.shots[0].actors[0].kind).toBeUndefined()
+    expect(one.shots[0].actors[0].motion).toBe('idle')
+  })
+
+  it('reads a saved prop back as a prop', () => {
+    const cartoon = readCartoon(JSON.parse(JSON.stringify(withProp())))
+    expect(cartoon?.shots[0].actors[1].kind).toBe('prop')
+    expect(cartoon?.shots[0].actors[0].kind).toBeUndefined()
+  })
+
+  it('takes a deleted prop off every scene and leaves people alone', () => {
+    const cartoon = withProp()
+    const pruned = pruneActor(cartoon, 'tree')
+    expect(pruned.shots[0].actors).toHaveLength(1)
+    expect(pruned.shots[0].actors[0].characterId).toBe('c1')
+    // Untouched cartoons are returned as the same object, so nothing is re-saved.
+    expect(pruneActor(cartoon, 'nobody')).toBe(cartoon)
+  })
+
+  it('silences a line spoken by the prop that was deleted', () => {
+    const cartoon = withProp()
+    const shot = cartoon.shots[0]
+    const propActor = shot.actors[1]
+    const said = setLine(cartoon, shot.id, { speakerId: propActor.id, text: 'I am a tree' })
+    const pruned = pruneActor(said, 'tree')
+    expect(pruned.shots[0].lines[0].speakerId).toBeNull()
+    expect(pruned.shots[0].lines[0].text).toBe('I am a tree')
+  })
+
+  it('falls back to the named background when a drawn place is deleted', () => {
+    const cartoon = withProp()
+    const shot = cartoon.shots[0]
+    const using = updateShot(cartoon, shot.id, { backdropId: 'forest' })
+    expect(using.shots[0].backdropId).toBe('forest')
+
+    const cleared = clearBackdrop(using, 'forest')
+    expect(cleared.shots[0].backdropId).toBeUndefined()
+    expect(cleared.shots[0].background).toBe(shot.background)
+  })
+
+  it('only clears the place that was deleted', () => {
+    const cartoon = withProp()
+    const shot = cartoon.shots[0]
+    const using = updateShot(cartoon, shot.id, { backdropId: 'forest' })
+    expect(clearBackdrop(using, 'moon')).toBe(using)
+  })
+
+  it('reads a saved drawn place back', () => {
+    const cartoon = withProp()
+    const using = updateShot(cartoon, cartoon.shots[0].id, { backdropId: 'forest' })
+    expect(readCartoon(JSON.parse(JSON.stringify(using)))?.shots[0].backdropId).toBe('forest')
   })
 })

@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Character, Project } from './types'
+import type { Backdrop, Character, Project, Prop } from './types'
 import type { Rig } from './lib/rig'
-import { newCartoon, pruneCartoon, starterCartoon, type Cartoon } from './lib/cartoon'
+import { clearBackdrop, newCartoon, pruneActor, pruneCartoon, starterCartoon, type Cartoon } from './lib/cartoon'
 import {
+  deleteBackdrop,
   deleteCartoon,
   deleteCharacter,
   deleteProject,
+  deleteProp,
+  loadBackdrops,
   loadCartoons,
   loadCharacters,
   loadProjects,
+  loadProps,
+  saveBackdrop,
   saveCartoon,
   saveCharacter,
   saveProject,
+  saveProp,
 } from './db'
 import { navigate, useRoute } from './lib/router'
 import { downloadBlob, shareOrBundle } from './lib/files'
@@ -30,6 +36,9 @@ import Editor from './screens/Editor'
 import Animator from './screens/Animator'
 import CharacterSheet from './components/CharacterSheet'
 import SettingsSheet from './components/SettingsSheet'
+import World from './screens/World'
+import PropSheet from './components/PropSheet'
+import BackdropSheet from './components/BackdropSheet'
 
 const AUTHOR_KEY = 'mustacreates:author'
 const DEFAULT_AUTHOR = 'Mustaeenah'
@@ -42,13 +51,20 @@ function readAuthor(): string {
   }
 }
 
-type Sheet = null | { kind: 'settings' } | { kind: 'character'; id: string | null }
+type Sheet =
+  | null
+  | { kind: 'settings' }
+  | { kind: 'character'; id: string | null }
+  | { kind: 'prop'; id: string | null }
+  | { kind: 'backdrop'; id: string | null }
 
 export default function App() {
   const route = useRoute()
   const [projects, setProjects] = useState<Project[]>([])
   const [characters, setCharacters] = useState<Character[]>([])
   const [cartoons, setCartoons] = useState<Cartoon[]>([])
+  const [props, setProps] = useState<Prop[]>([])
+  const [backdrops, setBackdrops] = useState<Backdrop[]>([])
   const [ready, setReady] = useState(false)
   const [author, setAuthor] = useState(readAuthor)
   const [sheet, setSheet] = useState<Sheet>(null)
@@ -74,15 +90,20 @@ export default function App() {
   useEffect(() => {
     let alive = true
     void (async () => {
-      const [storedProjects, storedCharacters, storedCartoons] = await Promise.all([
-        loadProjects(),
-        loadCharacters(),
-        loadCartoons(),
-      ])
+      const [storedProjects, storedCharacters, storedCartoons, storedProps, storedBackdrops] =
+        await Promise.all([
+          loadProjects(),
+          loadCharacters(),
+          loadCartoons(),
+          loadProps(),
+          loadBackdrops(),
+        ])
       if (!alive) return
       setProjects(storedProjects)
       setCharacters(storedCharacters)
       setCartoons(storedCartoons)
+      setProps(storedProps)
+      setBackdrops(storedBackdrops)
       setReady(true)
       if (navigator.storage?.persist) void navigator.storage.persist().catch(() => undefined)
     })()
@@ -334,6 +355,100 @@ export default function App() {
     notify('Character saved')
   }, [notify])
 
+  const upsertProp = useCallback(async (prop: Prop) => {
+    await saveProp(prop)
+    setProps((previous) =>
+      previous.some((item) => item.id === prop.id)
+        ? previous.map((item) => (item.id === prop.id ? prop : item))
+        : [...previous, prop],
+    )
+    notify(`${prop.name} saved`)
+  }, [notify])
+
+  const upsertBackdrop = useCallback(async (backdrop: Backdrop) => {
+    await saveBackdrop(backdrop)
+    setBackdrops((previous) =>
+      previous.some((item) => item.id === backdrop.id)
+        ? previous.map((item) => (item.id === backdrop.id ? backdrop : item))
+        : [...previous, backdrop],
+    )
+    notify(`${backdrop.name} saved`)
+  }, [notify])
+
+  /**
+   * Props and backdrops are deferred deletes with a real Undo, like characters.
+   *
+   * Cartoons are told: a prop that is gone must not stay painted in a scene, and a
+   * scene using a deleted backdrop falls back to its named background.
+   */
+  const removeProp = useCallback(
+    (id: string) => {
+      const removed = props.find((item) => item.id === id)
+      if (!removed) return
+      setProps((previous) => previous.filter((item) => item.id !== id))
+      const before = cartoons
+      const pruned = before.map((cartoon) => pruneActor(cartoon, id))
+      setCartoons(pruned)
+      for (const [index, cartoon] of pruned.entries()) {
+        if (cartoon !== before[index]) void saveCartoon(cartoon)
+      }
+      deleteTimers.current.set(
+        id,
+        window.setTimeout(() => {
+          deleteTimers.current.delete(id)
+          void deleteProp(id)
+        }, 6000),
+      )
+      undoToast(`${removed.name} deleted`, () => {
+        const pending = deleteTimers.current.get(id)
+        if (pending) window.clearTimeout(pending)
+        deleteTimers.current.delete(id)
+        setProps((previous) =>
+          previous.some((item) => item.id === id) ? previous : [...previous, removed],
+        )
+        setCartoons(before)
+        for (const cartoon of before) void saveCartoon(cartoon)
+        void saveProp(removed)
+        notify(`${removed.name} is back`)
+      })
+    },
+    [cartoons, notify, props, undoToast],
+  )
+
+  const removeBackdrop = useCallback(
+    (id: string) => {
+      const removed = backdrops.find((item) => item.id === id)
+      if (!removed) return
+      setBackdrops((previous) => previous.filter((item) => item.id !== id))
+      const before = cartoons
+      const cleared = before.map((cartoon) => clearBackdrop(cartoon, id))
+      setCartoons(cleared)
+      for (const [index, cartoon] of cleared.entries()) {
+        if (cartoon !== before[index]) void saveCartoon(cartoon)
+      }
+      deleteTimers.current.set(
+        id,
+        window.setTimeout(() => {
+          deleteTimers.current.delete(id)
+          void deleteBackdrop(id)
+        }, 6000),
+      )
+      undoToast(`${removed.name} deleted`, () => {
+        const pending = deleteTimers.current.get(id)
+        if (pending) window.clearTimeout(pending)
+        deleteTimers.current.delete(id)
+        setBackdrops((previous) =>
+          previous.some((item) => item.id === id) ? previous : [...previous, removed],
+        )
+        setCartoons(before)
+        for (const cartoon of before) void saveCartoon(cartoon)
+        void saveBackdrop(removed)
+        notify(`${removed.name} is back`)
+      })
+    },
+    [backdrops, cartoons, notify, undoToast],
+  )
+
   const removeCharacter = useCallback(
     (id: string) => {
       // Deferred so "Undo" is real: the data stays put until the toast expires.
@@ -519,8 +634,10 @@ export default function App() {
     ? decodeURIComponent(route.slice('#/watch/'.length)) || null
     : null
   const watching = watchingId ? cartoons.find((item) => item.id === watchingId) ?? null : null
-  const view = route.startsWith('#/cast')
-    ? 'cast'
+  const view = route.startsWith('#/world')
+    ? 'world'
+    : route.startsWith('#/cast')
+      ? 'cast'
     : route.startsWith('#/animate')
       ? 'animate'
       : route.startsWith('#/cartoons') || route.startsWith('#/cartoon/')
@@ -604,6 +721,8 @@ export default function App() {
             key={cartoon.id}
             cartoon={cartoon}
             characters={characters}
+            props={props}
+            backdrops={backdrops}
             onChange={(next) => {
               pushHistory(cartoon)
               updateCartoon(next)
@@ -613,6 +732,19 @@ export default function App() {
             onPlay={() => navigate(`#/watch/${cartoon.id}`)}
             canUndo={(history.current.get(cartoon.id)?.past.length ?? 0) > 0}
             onUndo={() => undoCartoon(cartoon.id)}
+          />
+        ) : view === 'world' ? (
+          <World
+            characters={characters}
+            props={props}
+            backdrops={backdrops}
+            onOpenPerson={(id) => setSheet({ kind: 'character', id })}
+            onCreateProp={() => setSheet({ kind: 'prop', id: null })}
+            onOpenProp={(id) => setSheet({ kind: 'prop', id })}
+            onDeleteProp={removeProp}
+            onCreateBackdrop={() => setSheet({ kind: 'backdrop', id: null })}
+            onOpenBackdrop={(id) => setSheet({ kind: 'backdrop', id })}
+            onDeleteBackdrop={removeBackdrop}
           />
         ) : view === 'cast' ? (
           <Cast characters={characters} onOpen={(id) => setSheet({ kind: 'character', id })} />
@@ -653,8 +785,8 @@ export default function App() {
           <a className={view === 'cartoons' ? 'on' : ''} href="#/cartoons">
             Cartoons
           </a>
-          <a className={view === 'cast' ? 'on' : ''} href="#/cast">
-            Cast
+          <a className={view === 'world' || view === 'cast' ? 'on' : ''} href="#/world">
+            Her world
           </a>
           <a className={view === 'animate' ? 'on' : ''} href="#/animate">
             Animate
@@ -688,6 +820,22 @@ export default function App() {
             }
           }}
           onDelete={(id) => void removeCharacter(id)}
+        />
+      )}
+
+      {sheet?.kind === 'prop' && (
+        <PropSheet
+          prop={sheet.id ? props.find((item) => item.id === sheet.id) ?? null : null}
+          onClose={() => setSheet(null)}
+          onSave={(prop) => void upsertProp(prop)}
+        />
+      )}
+
+      {sheet?.kind === 'backdrop' && (
+        <BackdropSheet
+          backdrop={sheet.id ? backdrops.find((item) => item.id === sheet.id) ?? null : null}
+          onClose={() => setSheet(null)}
+          onSave={(backdrop) => void upsertBackdrop(backdrop)}
         />
       )}
 
