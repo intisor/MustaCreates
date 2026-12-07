@@ -38,6 +38,8 @@ export type Line = {
 
 export type Shot = {
   id: string
+  /** A plain name she can recognise, like "The chase". Optional for old records. */
+  name?: string
   background: BackgroundName
   actors: Actor[]
   /** Stored as a list so a second line is additive, not a migration. */
@@ -186,7 +188,10 @@ export type StarterName = (typeof STARTERS)[number]['name']
 
 type StarterActor = { x: number; y: number; motion: MotionName; facing?: 1 | -1 }
 
-const STARTER_SHOTS: Record<StarterName, { background: BackgroundName; actors: StarterActor[]; text: string }> = {
+const STARTER_SHOTS: Record<
+  StarterName,
+  { background: BackgroundName; actors: StarterActor[]; text: string }
+> = {
   dance: {
     background: 'grass',
     actors: [
@@ -238,7 +243,8 @@ export function starterShots(name: StarterName, cast: string[], id: string = cry
     })
   const background = plan.background
   const line: Line[] = actors.length > 0 ? [{ id: crypto.randomUUID(), speakerId: actors[0].id, text: plan.text }] : []
-  return [{ ...newShot(), id, background, actors, lines: line }]
+  const label = STARTERS.find((item) => item.name === name)?.label
+  return [{ ...newShot(), id, name: label, background, actors, lines: line }]
 }
 
 /** A blank cartoon with an empty stage, used by tests and by a first run with no cast. */
@@ -568,7 +574,7 @@ export function addShot(
   id = crypto.randomUUID(),
 ): { cartoon: Cartoon; index: number } {
   const index = Math.min(cartoon.shots.length, Math.max(0, afterIndex + 1))
-  const shot = { ...newShot(), id, background }
+  const shot = { ...newShot(), id, name: `Scene ${cartoon.shots.length + 1}`, background }
   const shots = [...cartoon.shots]
   shots.splice(index, 0, shot)
   return { cartoon: { ...cartoon, shots, updatedAt: Date.now() }, index }
@@ -590,6 +596,7 @@ export function duplicateShot(
   const copy: Shot = {
     ...source,
     id,
+    name: `${shotName(source.name)} copy`,
     actors: source.actors.map((actor) => ({ ...actor, id: crypto.randomUUID() })),
     lines: [],
   }
@@ -688,6 +695,15 @@ export function suggestedCartoonTitle(cartoon: Cartoon, names: string[]): string
   return UNTITLED_CARTOON
 }
 
+/**
+ * A plain name for a scene, so a ten-year-old reads "Dance party" rather than
+ * "Shot 3". The number still appears on the card: it is how she counts.
+ */
+export function shotName(name: string | null | undefined): string {
+  const typed = (name ?? '').trim()
+  return typed || 'New scene'
+}
+
 /** The drawing that best previews a cartoon: shot one, front-most actor. */
 export function leadCharacterId(cartoon: Cartoon): string | null {
   const shot = cartoon.shots[0]
@@ -778,6 +794,8 @@ export function readShot(value: unknown): Shot | null {
 
   return {
     id: source.id,
+    // Old shots have no name; the card falls back to "New scene".
+    ...(typeof source.name === 'string' ? { name: source.name } : {}),
     background: backgroundByName(source.background).name,
     actors,
     // A line whose speaker was deleted becomes a narrator box, not a dangling id.

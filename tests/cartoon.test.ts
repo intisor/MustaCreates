@@ -16,6 +16,7 @@ import {
   suggestedCartoonTitle,
   starterCartoon,
   starterShots,
+  shotName,
   STARTERS,
   legacySceneToCartoon,
   moveActor,
@@ -431,6 +432,30 @@ describe('timing', () => {
     expect(shotAtTime(cartoon, 1200)).toMatchObject({ index: 1, into: 200 })
     // Past the end, hold the last shot rather than flashing back to the start.
     expect(shotAtTime(cartoon, 50_000).index).toBe(1)
+  })
+})
+
+describe('scene names', () => {
+  it('gives every new scene a name she can read', () => {
+    const shotId = base().shots[0].id
+    const { cartoon } = addShot(base(), 0, 'paper')
+    expect(cartoon.shots).toHaveLength(2)
+    expect(shotName(cartoon.shots[1].name)).toBe('Scene 2')
+    // A copy says it is a copy, so two cards never look identical.
+    const { cartoon: copied } = duplicateShot(base(), shotId)
+    expect(shotName(copied.shots[1].name)).toBe('New scene copy')
+  })
+
+  it('falls back for old records with no name', () => {
+    expect(shotName(undefined)).toBe('New scene')
+    expect(shotName('   ')).toBe('New scene')
+    expect(shotName(' The chase ')).toBe('The chase')
+  })
+
+  it('keeps names through a save and reload', () => {
+    const { cartoon } = addShot(base(), 0, 'paper')
+    const read = readCartoon(JSON.parse(JSON.stringify(cartoon)))
+    expect(read?.shots[1].name).toBe('Scene 2')
   })
 })
 

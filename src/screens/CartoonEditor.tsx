@@ -22,6 +22,7 @@ import {
   starterShots,
   suggestedCartoonTitle,
   setAllMotions,
+  shotName,
   speakingLines,
   updateLine,
   updateShot,
@@ -402,6 +403,42 @@ export default function CartoonEditor({
         </span>
       </div>
 
+      <ShotStrip
+        cartoon={cartoon}
+        characters={characters}
+        activeId={shot.id}
+        menuFor={menuFor}
+        onMenu={setMenuFor}
+        onPick={(id) => {
+          setShotId(id)
+          setSelectedId(null)
+          setEditingLine(null)
+          setRing(null)
+          setPicking(false)
+        }}
+        onCopy={() => {
+          const { cartoon: next, index } = duplicateShot(cartoon, shot.id)
+          change(next)
+          setShotId(next.shots[index].id)
+          setSelectedId(null)
+        }}
+        onAdd={() => {
+          const { cartoon: next, index } = addShot(cartoon, shotIndex, shot.background)
+          change(next)
+          setShotId(next.shots[index].id)
+          setSelectedId(null)
+        }}
+        onMove={(id, direction) => change(moveShot(cartoon, id, direction))}
+        onRemove={(id) => {
+          const next = removeShot(cartoon, id)
+          change(next)
+          if (id === shot.id) setShotId(next.shots[0]?.id ?? '')
+        }}
+        onActorDrop={(actorId, fromShotId, toShotId) =>
+          change(moveActorToShot(cartoon, fromShotId, actorId, toShotId))
+        }
+      />
+
       {shot.actors.length === 0 && (
         <div className="scene-block">
           <p className="hint center">
@@ -673,51 +710,29 @@ export default function CartoonEditor({
         </div>
       </div>
 
-      <ShotStrip
-        cartoon={cartoon}
-        characters={characters}
-        activeId={shot.id}
-        menuFor={menuFor}
-        onMenu={setMenuFor}
-        onPick={(id) => {
-          setShotId(id)
-          setSelectedId(null)
-          setEditingLine(null)
-          setRing(null)
-          setPicking(false)
-        }}
-        onCopy={() => {
-          const { cartoon: next, index } = duplicateShot(cartoon, shot.id)
-          change(next)
-          setShotId(next.shots[index].id)
-          setSelectedId(null)
-        }}
-        onAdd={() => {
-          const { cartoon: next, index } = addShot(cartoon, shotIndex, shot.background)
-          change(next)
-          setShotId(next.shots[index].id)
-          setSelectedId(null)
-        }}
-        onMove={(id, direction) => change(moveShot(cartoon, id, direction))}
-        onRemove={(id) => {
-          const next = removeShot(cartoon, id)
-          change(next)
-          if (id === shot.id) setShotId(next.shots[0]?.id ?? '')
-        }}
-        onActorDrop={(actorId, fromShotId, toShotId) =>
-          change(moveActorToShot(cartoon, fromShotId, actorId, toShotId))
-        }
-      />
+
+      <label className="scene-name-row">
+        <span>This scene is called</span>
+        <input
+          value={shot.name ?? ''}
+          placeholder={shotName(shot.name)}
+          aria-label="Scene name"
+          maxLength={28}
+          onChange={(event) =>
+            change(updateShot(cartoon, shot.id, { name: event.target.value }))
+          }
+        />
+      </label>
 
       <label className="hold-row">
-        <span>This shot lasts</span>
+        <span>This scene lasts</span>
         <input
           type="range"
           min={MIN_HOLD_MS}
           max={MAX_HOLD_MS}
           step={200}
           value={shot.holdMs}
-          aria-label="How long this shot lasts"
+          aria-label="How long this scene lasts"
           onChange={(event) =>
             change(updateShot(cartoon, shot.id, { holdMs: Number(event.target.value) }))
           }

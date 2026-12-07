@@ -143,11 +143,11 @@ test('a second shot copies the cast, and plays in order', async ({ page }) => {
   await makeCartoon(page, 'Two beats')
 
   await page.getByLabel('Cartoon title').fill('Two beats')
-  await page.getByRole('button', { name: 'Add a shot' }).click()
+  await page.getByRole('button', { name: 'Add a scene' }).click()
   await expect(page.locator('.shot-thumb')).toHaveCount(2)
 
   // The copy keeps the actor, so the second shot is not an empty stage.
-  await expect(page.getByRole('button', { name: 'Shot 2', exact: true })).toHaveClass(/shot-pick/)
+  await expect(page.getByRole('button', { name: /^Scene 2: / })).toHaveClass(/shot-pick/)
   await expect.poll(() => stageInk(page), { timeout: 15_000 }).toBeGreaterThan(500)
 
   // Play takes over the whole screen and runs the film.

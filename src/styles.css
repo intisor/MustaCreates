@@ -2844,3 +2844,101 @@ button:active {
   border-color: var(--coral);
   border-style: solid;
 }
+
+/* ---------- Timeline: the scenes row under the stage ---------- */
+
+.timeline-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px 2px 2px;
+}
+
+.timeline-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.timeline-head span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A card is a picture, a number, how long, and the name she gave it. */
+.shot-thumb {
+  flex-basis: 112px;
+  display: grid;
+  grid-template-rows: auto auto;
+  gap: 4px;
+}
+
+.shot-name {
+  display: block;
+  overflow: hidden;
+  padding: 0 2px;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.25;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shot-thumb.on .shot-name {
+  color: var(--ink);
+}
+
+.shot-seconds {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: rgba(27, 23, 38, 0.72);
+  color: #fff8ef;
+  font-size: 9.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The ⋯ sits above the seconds badge, so neither is hidden. */
+.shot-more {
+  bottom: 26px;
+}
+
+.shot-add {
+  flex-basis: 112px;
+}
+
+.scene-name-row {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 4px;
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--ink-soft);
+}
+
+.scene-name-row input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.scene-name-row input:focus-visible {
+  outline: 2px solid var(--coral-deep);
+  outline-offset: 1px;
+}

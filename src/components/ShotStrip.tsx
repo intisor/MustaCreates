@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Character } from '../types'
 import type { Cartoon, Shot } from '../lib/cartoon'
-import { mainLine } from '../lib/cartoon'
+import { cartoonDuration, mainLine, shotDuration, shotName } from '../lib/cartoon'
 import { ActorAssets, type ActorAsset } from './actorAssets'
 import { makeScratch, renderShot } from './cartoonRender'
 import { pictureUrl } from '../lib/blobUrl'
@@ -71,9 +71,17 @@ export default function ShotStrip({
 
   const lookup = (characterId: string) => layouts.current.get(characterId)
 
+  const total = Math.round(cartoonDuration(cartoon) / 100) / 10
+
   return (
     <div className="shot-strip-wrap">
-      <div className="shot-strip" role="group" aria-label="Shots in this cartoon">
+      <div className="timeline-head">
+        <h3>Scenes</h3>
+        <span>
+          {cartoon.shots.length} {cartoon.shots.length === 1 ? 'scene' : 'scenes'} · {total}s
+        </span>
+      </div>
+      <div className="shot-strip" role="group" aria-label="Scenes in this cartoon">
         {cartoon.shots.map((shot, index) => (
           <ShotThumb
             key={shot.id}
@@ -97,9 +105,9 @@ export default function ShotStrip({
           />
         ))}
 
-        <button type="button" className="shot-add" aria-label="Add a shot" onClick={onAdd}>
-          <span>＋</span>
-          <small>Shot</small>
+        <button type="button" className="shot-add" aria-label="Add a scene" onClick={onAdd}>
+          <span aria-hidden="true">＋</span>
+          <small>New scene</small>
         </button>
       </div>
 
@@ -189,11 +197,18 @@ function ShotThumb({
         onActorDrop(actorId, fromShotId)
       }}
     >
-      <button type="button" className="shot-pick" onClick={onPick} aria-label={`Shot ${index + 1}`}>
+      <button
+        type="button"
+        className="shot-pick"
+        onClick={onPick}
+        aria-label={`Scene ${index + 1}: ${shotName(shot.name)}`}
+      >
         <canvas ref={canvasRef} width={THUMB} height={THUMB} aria-hidden="true" />
         <span className="shot-number">{index + 1}</span>
         {line?.text.trim() && <span className="shot-said" aria-hidden="true">💬</span>}
+        <span className="shot-seconds">{(shotDuration(shot) / 1000).toFixed(1)}s</span>
       </button>
+      <span className="shot-name">{shotName(shot.name)}</span>
       {shot.actors.length > 0 && (
         <span className="shot-cast" aria-hidden="true">
           {shot.actors.slice(0, 5).map((actor) => {
@@ -221,7 +236,7 @@ function ShotThumb({
       <button
         type="button"
         className="shot-more"
-        aria-label={`More for shot ${index + 1}`}
+        aria-label={`More for scene ${index + 1}`}
         aria-expanded={menuOpen}
         onPointerDown={() => {
           longPress.current = window.setTimeout(onMenu, 420)
@@ -235,13 +250,13 @@ function ShotThumb({
       {menuOpen && (
         <div className="shot-menu" role="menu">
           <button type="button" role="menuitem" onClick={onCopy}>
-            Copy this shot
+            Copy this scene
           </button>
           <button type="button" role="menuitem" disabled={!canMoveLeft} onClick={() => onMove(-1)}>
-            Move left
+            Move earlier
           </button>
           <button type="button" role="menuitem" disabled={!canMoveRight} onClick={() => onMove(1)}>
-            Move right
+            Move later
           </button>
           <button
             type="button"
@@ -249,7 +264,7 @@ function ShotThumb({
             disabled={!canRemove}
             onClick={() => onRemove(shot.id)}
           >
-            Throw this shot away
+            Delete this scene
           </button>
         </div>
       )}
