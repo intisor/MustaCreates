@@ -273,24 +273,25 @@ loaded). The animation stage is a 640 px canvas with a 9x11 skinning grid
 - Screens are reached at `#/`, `#/things`, `#/cartoons`, `#/animate`, `#/story/:id`,
   `#/cartoon/:id`, `#/watch/:id`, `#/read/:id`.
 
-## Skin: a cut-out is paper, not rubber
+## A drawing is paper, not rubber
 
-The animator bends a flat drawing with linear blend skinning. Three rules keep it
-from smearing, and all of them are logic, never a model:
+The main lesson from the smearing bug: never bend a flat hand-drawn sticker. It has
+no skin to stretch, so any mesh deformation shows up as smeared pixels. Do cut-out
+animation instead — how paper cartoons were actually made.
 
-- **Only ink is meshed.** `buildMesh(rig, cols, rows, mask)` keeps a triangle only
-  when its own outline covers a pixel of ink (grown by a few pixels first). Blank
-  paper around a sticker must never be skinned, or a corner gets dragged across the
-  stage by whichever hand is nearest.
-- **Blend only inside a chain.** `bonesConnected` stops a knee blending with the
-  other leg; the nearest bone always owns the vertex.
-- **Nothing is drawn stretched.** `BONE_LIMITS` caps joint angles for motions, and
-  `isSmear` catches any triangle stretched past `MAX_TRIANGLE_STRETCH`. Those are
-  painted with `rigidTriangles` — one bone, shape unchanged — so a sliver becomes a
-  stiff piece of paper instead of a streak. Never skip them: skipping leaves holes.
-
-`makeLayout(bitmap, rig, mask)` and the actor cache both pass the sprite's mask so
-the mesh and the bones agree. Her own rig dragging is not limited; only motions are.
+- `buildMesh(rig, cols, rows, mask)` builds a grid, but keeps a triangle only when
+  its own outline covers inked pixels (grown a few pixels first). Blank paper is not
+  part of the cut-out; skinned blank paper was the original smear.
+- **`paperCells`** is the renderer's model: each kept grid cell is assigned to the
+  single strongest bone and moved rigidly by it. A piece can never change shape, so
+  smearing is impossible by construction, not by clamping. Do not reintroduce linear
+  blend skinning (`skinMesh` and the stretch clamps are gone on purpose).
+- Pieces are painted back to front (`BONE_ORDER_STAGE`) and grown by `PAPER_OVERLAP`
+  so the two sides of a joint overlap instead of opening a gap.
+- `BONE_LIMITS` still caps joint angles for motions, so a limb never swings past what
+  paper can do. Her own rig dragging is not limited.
+- `makeLayout(bitmap, rig, mask)` and the actor cache both pass the sprite mask, so
+  bones and pieces agree on what is ink.
 
 ## Moves and kept scenes
 

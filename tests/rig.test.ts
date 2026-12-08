@@ -4,18 +4,13 @@ import {
   BONE_LIMITS,
   DEFAULT_RIG,
   JOINTS,
-  MAX_PIXEL_DRAG,
   bonesConnected,
-  boundPixel,
   buildMesh,
-  MAX_TRIANGLE_STRETCH,
   clampBoneAngle,
   fitRig,
-  isSmear,
-  triangleStretch,
+  paperCells,
   readRig,
   restPose,
-  skinMesh,
   solveRig,
   type Joint,
   type Mask,
@@ -153,14 +148,14 @@ describe('reading a saved skeleton', () => {
   })
 })
 
-describe('keeping the blend honest', () => {
+describe('keeping the cut-out honest', () => {
   it('knows which bones share a chain', () => {
     expect(bonesConnected('thighL', 'shinL')).toBe(true)
     expect(bonesConnected('shinL', 'thighL')).toBe(true)
     expect(bonesConnected('spine', 'head')).toBe(true) // spine → neck → head
     expect(bonesConnected('armR', 'forearmR')).toBe(true)
 
-    // Opposite limbs are not connected: blending them tears the drawing in two.
+    // Opposite limbs are not connected: a piece must never follow both.
     expect(bonesConnected('shinL', 'shinR')).toBe(false)
     expect(bonesConnected('armL', 'armR')).toBe(false)
     expect(bonesConnected('head', 'armR')).toBe(false)
@@ -182,16 +177,6 @@ describe('keeping the blend honest', () => {
     for (const joint of JOINTS) {
       expect(distance(wild[joint], capped[joint])).toBeLessThan(1e-9)
     }
-  })
-
-  it('caps how far a point can be dragged from its anchor', () => {
-    const anchor = { x: 0.5, y: 0.5 }
-    const far = boundPixel({ x: 1.5, y: 0.5 }, anchor, 0.14)
-    expect(distance(far, anchor)).toBeCloseTo(0.14, 9)
-    expect(far.x).toBeGreaterThan(anchor.x)
-
-    const near = { x: 0.52, y: 0.49 }
-    expect(boundPixel(near, anchor, 0.14)).toEqual(near)
   })
 })
 
@@ -217,54 +202,7 @@ describe('the skin mesh', () => {
     }
   })
 
-  it('draws the drawing back where it started when the skeleton is at rest', () => {
-    const solved = solveRig(DEFAULT_RIG, restPose())
-    const points = skinMesh(mesh, DEFAULT_RIG, solved)
-    points.forEach((point, index) => {
-      expect(point.x).toBeCloseTo(mesh.rest[index].x, 9)
-      expect(point.y).toBeCloseTo(mesh.rest[index].y, 9)
-    })
-  })
-
-  it('bends the drawing when a bone moves, and only near that bone', () => {
-    const solved = posed({ armL: 80 })
-    const points = skinMesh(mesh, DEFAULT_RIG, solved)
-    const moved = points.filter((point, index) => distance(point, mesh.rest[index]) > 0.02)
-    expect(moved.length).toBeGreaterThan(10)
-    expect(moved.length).toBeLessThan(points.length)
-
-    // The top of the head follows the head bone, not the arm that moved.
-    const crown = 5
-    expect(distance(points[crown], mesh.rest[crown])).toBeLessThan(0.02)
-  })
-
-  it('never pulls a pixel further than a short drag from where its own bone put it', () => {
-    // The cap lives in skinMesh: compare the blend against the same mesh with
-    // every vertex tied to its nearest bone alone. The gap between the two is
-    // exactly what the blend is allowed to add, and it must stay small.
-    const rigid = {
-      ...mesh,
-      weights: mesh.weights.map((weights) => [{ bone: weights[0].bone, weight: 1 }]),
-    }
-
-    const poses = [
-      { armL: 80, forearmL: 70 },
-      { armR: -80, thighL: 45, shinL: 38 },
-      { spine: 22, neck: 20, head: 28 },
-      { thighR: -45, shinR: -38, armL: 60, armR: -60 },
-    ]
-
-    for (const angles of poses) {
-      const solved = posed(angles)
-      const blended = skinMesh(mesh, DEFAULT_RIG, solved)
-      const single = skinMesh(rigid, DEFAULT_RIG, solved)
-      blended.forEach((point, index) => {
-        expect(distance(point, single[index])).toBeLessThanOrEqual(MAX_PIXEL_DRAG + 1e-9)
-      })
-    }
-  })
-
-  it('meshes only the ink, so blank paper is never dragged along', () => {
+  it('meshes only the ink, so blank paper is never part of the cut-out', () => {
     const mask = bodyMask()
     const inked = buildMesh(DEFAULT_RIG, 9, 11, mask)
     const full = buildMesh(DEFAULT_RIG, 9, 11)
@@ -272,7 +210,7 @@ describe('the skin mesh', () => {
     expect(inked.triangles.length).toBeGreaterThan(0)
     expect(inked.triangles.length).toBeLessThan(full.triangles.length)
 
-    // No triangle may sit in the corners of the sticker, where the paper is empty.
+    // No piece may sit in the corners of the sticker, where the paper is empty.
     for (const [a, b, c] of inked.triangles) {
       for (const index of [a, b, c]) {
         const point = inked.rest[index]
@@ -281,34 +219,73 @@ describe('the skin mesh', () => {
       }
     }
   })
+})
 
-  it('never draws a stretched triangle, so nothing smears across the stage', () => {
-    const mask = bodyMask()
-    const inked = buildMesh(DEFAULT_RIG, 9, 11, mask)
+describe('cutting the drawing into stiff pieces', () => {
+  const mask = bodyMask()
+  const mesh = buildMesh(DEFAULT_RIG, 9, 11, mask)
+  const restJoints = solveRig(DEFAULT_RIG, restPose())
 
-    let drawn = 0
-    let skipped = 0
-    for (const motion of MOTIONS.filter((item) => item.kind === 'bones')) {
-      for (let step = 0; step <= 10; step += 1) {
-        const solved = solveRig(DEFAULT_RIG, poseAt(motion.name, step / 10))
-        const points = skinMesh(inked, DEFAULT_RIG, solved)
-        for (const [a, b, c] of inked.triangles) {
-          const stretch = triangleStretch(inked.rest, points, a, b, c)
-          if (isSmear(inked.rest, points, a, b, c)) {
-            skipped += 1
-            expect(stretch).toBeGreaterThan(MAX_TRIANGLE_STRETCH)
-          } else {
-            drawn += 1
-            // Whatever is painted keeps its shape to within the limit.
-            expect(stretch).toBeLessThanOrEqual(MAX_TRIANGLE_STRETCH)
-          }
+  const sides = (quad: { x: number; y: number }[]): number[] => [
+    distance(quad[0], quad[1]),
+    distance(quad[1], quad[2]),
+    distance(quad[2], quad[3]),
+    distance(quad[3], quad[0]),
+    distance(quad[0], quad[2]),
+    distance(quad[1], quad[3]),
+  ]
+
+  it('gives every kept cell exactly one owner bone', () => {
+    const cells = paperCells(mesh, DEFAULT_RIG, restJoints)
+    expect(cells.length).toBeGreaterThan(10)
+    expect(cells.length).toBeLessThanOrEqual(mesh.columns * mesh.rows)
+
+    // Every kept cell is present once, and none of its corners is shared away.
+    const seen = new Set<string>()
+    for (const cell of cells) {
+      const key = cell.corners.join(',')
+      expect(seen.has(key)).toBe(false)
+      seen.add(key)
+    }
+    expect(cells.length).toBeLessThanOrEqual(mesh.columns * mesh.rows)
+  })
+
+  it('never changes the shape of a piece, whatever the pose', () => {
+    for (const motion of MOTIONS) {
+      if (motion.kind !== 'bones') continue
+      for (let step = 0; step <= 8; step += 1) {
+        const solved = solveRig(DEFAULT_RIG, poseAt(motion.name, step / 8))
+        for (const cell of paperCells(mesh, DEFAULT_RIG, solved)) {
+          const before = sides(cell.corners.map((index) => mesh.rest[index]))
+          const after = sides(cell.posed)
+          // Exact, not approximate: this is a rigid piece of paper.
+          before.forEach((length, index) => {
+            expect(after[index]).toBeCloseTo(length, 9)
+          })
         }
       }
     }
+  })
 
-    // The fixes work together: only a small minority of slivers ever need skipping,
-    // so the drawing stays whole rather than being eaten away.
-    expect(drawn).toBeGreaterThan(skipped * 4)
+  it('swings a limb around its own joint and leaves the rest alone', () => {
+    const solved = posed({ armL: 80 })
+    const rest = paperCells(mesh, DEFAULT_RIG, restJoints)
+    const moved = paperCells(mesh, DEFAULT_RIG, solved)
+
+    let armMoved = 0
+    let elsewhereStill = 0
+    rest.forEach((cell, index) => {
+      const shift = distance(cell.posed[0], moved[index].posed[0])
+      if (cell.bone === 'armL' || cell.bone === 'forearmL') {
+        if (shift > 0.01) armMoved += 1
+      } else if (cell.bone === 'head' || cell.bone === 'spine') {
+        if (shift < 1e-9) elsewhereStill += 1
+      }
+      expect(moved[index].bone).toBe(cell.bone)
+    })
+
+    expect(armMoved).toBeGreaterThan(0)
+    expect(elsewhereStill).toBeGreaterThan(0)
   })
 })
 

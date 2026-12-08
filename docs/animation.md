@@ -17,16 +17,17 @@ have no skeleton still bob, float, sway, spin, shiver, pop and grow.
   squash/flip/drift around the hips. With `restPose()` it returns the rig
   unchanged.
 
-## Mesh skinning
+## Cut-out pieces
 
-- `buildMesh(rig, columns, rows)` builds a grid (default 9 x 11) of quads over
-  the drawing, each vertex tied to its two nearest bones with inverse-distance
-  weights that sum to 1.
-- `skinMesh(mesh, rest, posed)` uses linear blend skinning: each bone's rigid
-  move (rest segment -> posed segment) is applied per vertex, weighted.
-- The renderer draws one textured triangle per grid cell half (216 triangles)
-  using `clip` + `setTransform` + `drawImage`. Triangles are grown ~4 % about
-  their centroid to hide seams.
+- `buildMesh(rig, columns, rows, mask)` builds a grid (default 9 x 11) of quads
+  over the drawing, each vertex tied to its two nearest **connected** bones with
+  inverse-distance weights that sum to 1. Triangles that cover no ink are dropped.
+- `paperCells(mesh, rest, posed)` cuts that grid into stiff cells, assigns each to
+  its strongest bone, and moves it rigidly. A piece never changes shape, so the
+  drawing cannot smear — this is cut-out animation, not skinning.
+- The renderer draws two textured triangles per piece using `clip` +
+  `setTransform` + `drawImage`, parent-first, each grown by `PAPER_OVERLAP` so the
+  two sides of a joint overlap instead of cracking open.
 
 ## Motions (`src/lib/motions.ts`)
 

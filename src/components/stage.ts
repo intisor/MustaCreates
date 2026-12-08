@@ -9,9 +9,7 @@
 import {
   JOINTS,
   buildMesh,
-  isSmear,
-  rigidTriangles,
-  skinMesh,
+  paperCells,
   solveRig,
   type Joint,
   type Mask,
@@ -25,6 +23,36 @@ export const STAGE = 640
 const MARGIN = 0.06
 /** Triangles overlap slightly, otherwise hairlines of paper show at the seams. */
 const OVERLAP = 1.04
+/**
+ * How much each stiff piece is grown before it is painted.
+ *
+ * Neighbouring pieces turn away from each other at a joint, which would open a
+ * wedge of background between them. Growing every piece a little makes the two
+ * sides of a joint overlap, so the drawing stays sealed the way two overlapping
+ * paper discs do. Inside one part the corners still line up exactly.
+ */
+const PAPER_OVERLAP = 1.16
+
+/**
+ * Paint order for the pieces: torso first, then out along each limb.
+ *
+ * A child part must sit on top of the joint it hangs from, otherwise the seam
+ * shows as a gap. This mirrors the order the skeleton itself is built in, so the
+ * two never disagree about what is in front.
+ */
+const BONE_ORDER_STAGE = [
+  'spine',
+  'neck',
+  'head',
+  'thighL',
+  'shinL',
+  'thighR',
+  'shinR',
+  'armL',
+  'forearmL',
+  'armR',
+  'forearmR',
+] as const
 
 export type Layout = {
   bitmap: ImageBitmap
@@ -125,6 +153,7 @@ function drawTriangle(
   a: number,
   b: number,
   c: number,
+  overlap = OVERLAP,
 ): void {
   const p0 = source[a]
   const p1 = source[b]
@@ -135,8 +164,8 @@ function drawTriangle(
     y: (target[a].y + target[b].y + target[c].y) / 3,
   }
   const grow = (point: Vec): Vec => ({
-    x: centre.x + (point.x - centre.x) * OVERLAP,
-    y: centre.y + (point.y - centre.y) * OVERLAP,
+    x: centre.x + (point.x - centre.x) * overlap,
+    y: centre.y + (point.y - centre.y) * overlap,
   })
   const q0 = grow(target[a])
   const q1 = grow(target[b])
@@ -250,21 +279,21 @@ export function paintPose(
     return
   }
 
-  const skinned = skinMesh(layout.mesh, layout.rig, posed)
-  const points = skinned.map((point) => canvasPoint(layout, point))
-  const rigid = rigidTriangles(layout.mesh, layout.rig, posed).map((corners) =>
-    corners.map((point) => canvasPoint(layout, point)),
-  )
+  // Cut-out animation: every stiff piece of the drawing swings with one bone.
+  // Nothing is bent, so nothing can smear.
+  const cells = paperCells(layout.mesh, layout.rig, posed)
+  // Back to front, parent before child: a shoulder piece overlaps the torso, and
+  // an upper arm overlaps the forearm it hangs from.
+  const order = BONE_ORDER_STAGE
+  cells.sort((a, b) => order.indexOf(a.bone) - order.indexOf(b.bone))
 
-  layout.mesh.triangles.forEach(([a, b, c], index) => {
-    // A sliver bridging two parts cannot fold, so it is drawn as one rigid piece
-    // of paper instead of being stretched into a streak across the drawing.
-    if (isSmear(layout.mesh.rest, skinned, a, b, c)) {
-      drawTriangle(context, layout.bitmap, layout.uvs, rigid[index], 0, 1, 2)
-      return
-    }
-    drawTriangle(context, layout.bitmap, layout.uvs, points, a, b, c)
-  })
+  for (const cell of cells) {
+    // The bitmap corner for each of the four points, then the posed quad.
+    const source = cell.corners.map((index) => layout.uvs[index])
+    const points = cell.posed.map((point) => canvasPoint(layout, point))
+    drawTriangle(context, layout.bitmap, source, points, 0, 1, 2, PAPER_OVERLAP)
+    drawTriangle(context, layout.bitmap, source, points, 0, 2, 3, PAPER_OVERLAP)
+  }
   if (options.showBones) drawBones(context, layout, posed, options.active ?? null)
 }
 

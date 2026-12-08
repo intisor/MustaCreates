@@ -386,6 +386,9 @@ export type SkinMesh = {
   /** The two bones each vertex follows, with weights that sum to 1. */
   weights: { bone: Bone; weight: number }[][]
   triangles: [number, number, number][]
+  /** The grid the mesh was built on, so parts can be read back per cell. */
+  columns: number
+  rows: number
 }
 
 function distanceToSegment(point: Vec, from: Vec, to: Vec): number {
@@ -542,83 +545,10 @@ export function buildMesh(rig: Rig, columns = 9, rows = 11, mask?: Mask | null):
     }
   }
 
-  return { rest, weights, triangles }
+  return { rest, weights, triangles, columns, rows }
 }
 
-/**
- * Each triangle as a rigid piece of paper: all three corners moved by one bone.
- *
- * A flat drawing cannot fold, so at a sharp joint some triangles would have to
- * span two parts at once. Rather than stretch them into a smear or drop them and
- * leave a hole, each is drawn as if it belonged entirely to its strongest bone.
- * A cut-out stays a cut-out: parts swing, nothing stretches.
- */
-export function rigidTriangles(mesh: SkinMesh, rest: Rig, posed: Rig): Vec[][] {
-  const transforms = boneTransforms(rest, posed)
-  return mesh.triangles.map(([a, b, c]) => {
-    const weight = new Map<Bone, number>()
-    for (const index of [a, b, c]) {
-      for (const entry of mesh.weights[index]) {
-        weight.set(entry.bone, (weight.get(entry.bone) ?? 0) + entry.weight)
-      }
-    }
-    let owner: Bone = 'spine'
-    let best = -1
-    for (const [bone, total] of weight) {
-      if (total > best) {
-        best = total
-        owner = bone
-      }
-    }
-    const transform = transforms.get(owner)
-    if (!transform) return [mesh.rest[a], mesh.rest[b], mesh.rest[c]]
-    return [mesh.rest[a], mesh.rest[b], mesh.rest[c]].map((point) => applyBone(transform, point))
-  })
-}
-
-/** How much longer than its rest self a triangle may be drawn. */
-export const MAX_TRIANGLE_STRETCH = 1.8
-
-/**
- * How far a triangle is being stretched, as a multiple of its rest size.
- *
- * A flat drawing cannot fold, so a triangle whose corners land on two different
- * body parts (an arm and a leg, say) is being asked to span the gap between
- * them. Drawing it anyway paints a long triangle through the middle of the
- * picture — the smear. Measuring the stretch lets the painter skip those slivers
- * instead of smearing them, which is what keeps a cut-out looking like a
- * cut-out: whole parts move, nothing stretches.
- */
-export function triangleStretch(
-  rest: Vec[],
-  posed: Vec[],
-  a: number,
-  b: number,
-  c: number,
-): number {
-  const edge = (points: Vec[]) =>
-    Math.max(
-      Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y),
-      Math.hypot(points[b].x - points[c].x, points[b].y - points[c].y),
-      Math.hypot(points[a].x - points[c].x, points[a].y - points[c].y),
-    )
-  const before = edge(rest)
-  if (before < 1e-9) return 1
-  return edge(posed) / before
-}
-
-/** True when this triangle is stretched too far to be the same shape any more. */
-export function isSmear(
-  rest: Vec[],
-  posed: Vec[],
-  a: number,
-  b: number,
-  c: number,
-  limit = MAX_TRIANGLE_STRETCH,
-): boolean {
-  return triangleStretch(rest, posed, a, b, c) > limit
-}
-
+/** The rigid move that takes one bone's rest segment onto its posed segment. */
 type BoneTransform = {
   cos: number
   sin: number
@@ -626,37 +556,75 @@ type BoneTransform = {
   posed: Vec
 }
 
-/**
- * How far a pixel may be pulled away from where its own bone put it, in unit
- * space (the drawing is 1 wide).
- *
- * Blending two bones is what makes a knee fold smoothly, but it also lets a
- * pixel drift towards the other bone. Left alone, a handful of pixels between an
- * arm and the body get dragged right across the drawing, and the triangles
- * spanning them smear the whole picture. A paper cut-out only ever moves a
- * little, so anything beyond this is wrong by definition.
- */
-export const MAX_PIXEL_DRAG = 0.12
-
-/** Pulls `target` back towards `anchor` until it is no further than `maxDistance`. */
-export function boundPixel(target: Vec, anchor: Vec, maxDistance = MAX_PIXEL_DRAG): Vec {
-  const dx = target.x - anchor.x
-  const dy = target.y - anchor.y
-  const distance = Math.hypot(dx, dy)
-  if (distance === 0 || distance <= maxDistance) return target
-  const scale = maxDistance / distance
-  return { x: anchor.x + dx * scale, y: anchor.y + dy * scale }
+/** One stiff piece of the drawing: a grid cell that swings with a single bone. */
+export type PaperCell = {
+  /** The bone this piece belongs to. */
+  bone: Bone
+  /** The four rest corners, as indices into the mesh's vertex list. */
+  corners: [number, number, number, number]
+  /** Where that one bone puts those corners. Rigid: the shape never changes. */
+  posed: [Vec, Vec, Vec, Vec]
 }
 
 /**
- * Linear blend skinning: each bone gets the rigid move that takes its rest
- * segment onto its posed segment, and every vertex follows its two bones.
+ * Cuts the drawing into stiff pieces, one per grid cell, and moves each with the
+ * single bone that owns it.
  *
- * The blend is then kept on a short leash: a vertex may never travel further
- * than `MAX_PIXEL_DRAG` from the position its own (nearest) bone gives it. That
- * keeps the drawing a drawing — it can fold and swing, but not stretch across
- * the stage.
+ * This is cut-out animation, the way paper cartoons were really made. A hand-drawn
+ * sticker is a flat sheet: it has no skin to stretch. Swinging each piece rigidly
+ * around a pivot keeps every stroke exactly as she drew it — arms swing from the
+ * shoulder, shins swing from the knee — and nothing can smear, because no piece is
+ * ever asked to change shape.
+ *
+ * Cells are grouped by their strongest bone rather than by vertex, so both
+ * triangles of a cell always agree and never open a seam inside a part.
  */
+export function paperCells(mesh: SkinMesh, rest: Rig, posed: Rig): PaperCell[] {
+  const transforms = boneTransforms(rest, posed)
+  const stride = mesh.columns + 1
+  const present = new Set(mesh.triangles.map(([a, b, c]) => `${a},${b},${c}`))
+  const cells: PaperCell[] = []
+
+  for (let row = 0; row < mesh.rows; row += 1) {
+    for (let column = 0; column < mesh.columns; column += 1) {
+      const top = row * stride + column
+      const below = top + stride
+      const corners: [number, number, number, number] = [top, top + 1, below + 1, below]
+      // Only cells the ink kept are part of the cut-out.
+      if (
+        !present.has(`${corners[0]},${corners[1]},${corners[2]}`) &&
+        !present.has(`${corners[0]},${corners[2]},${corners[3]}`)
+      ) {
+        continue
+      }
+
+      const votes = new Map<Bone, number>()
+      for (const index of corners) {
+        for (const entry of mesh.weights[index]) {
+          votes.set(entry.bone, (votes.get(entry.bone) ?? 0) + entry.weight)
+        }
+      }
+      let owner: Bone = 'spine'
+      let best = -1
+      for (const [bone, total] of votes) {
+        if (total > best) {
+          best = total
+          owner = bone
+        }
+      }
+
+      const transform = transforms.get(owner)
+      const posedCorners = corners.map((index) =>
+        transform ? applyBone(transform, mesh.rest[index]) : mesh.rest[index],
+      ) as [Vec, Vec, Vec, Vec]
+
+      cells.push({ bone: owner, corners, posed: posedCorners })
+    }
+  }
+
+  return cells
+}
+
 function boneTransforms(rest: Rig, posed: Rig): Map<Bone, BoneTransform> {
   const transforms = new Map<Bone, BoneTransform>()
   for (const bone of BONES) {
@@ -685,26 +653,4 @@ function applyBone(transform: BoneTransform, point: Vec): Vec {
     x: transform.posed.x + dx * transform.cos - dy * transform.sin,
     y: transform.posed.y + dx * transform.sin + dy * transform.cos,
   }
-}
-
-export function skinMesh(mesh: SkinMesh, rest: Rig, posed: Rig): Vec[] {
-  const transforms = boneTransforms(rest, posed)
-
-  return mesh.rest.map((point, index) => {
-    let x = 0
-    let y = 0
-    let anchor: Vec | null = null
-    for (const { bone, weight } of mesh.weights[index]) {
-      const transform = transforms.get(bone)
-      if (!transform) continue
-      const moved = applyBone(transform, point)
-      if (!anchor) anchor = moved
-      x += moved.x * weight
-      y += moved.y * weight
-    }
-    if (!anchor) return { x: point.x, y: point.y }
-    // `weights` lists the nearest bone first, so `anchor` is where that one bone
-    // alone would put the pixel. Never let the blend wander far from it.
-    return boundPixel({ x, y }, anchor)
-  })
 }
