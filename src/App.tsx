@@ -4,6 +4,7 @@ import type { Move } from './lib/motions'
 import type { SavedScene } from './lib/cartoon'
 import type { Rig } from './lib/rig'
 import { clearBackdrop, newCartoon, pruneActor, pruneCartoon, starterCartoon, type Cartoon } from './lib/cartoon'
+import { makeFriendPair } from './lib/starter'
 import {
   deleteBackdrop,
   deleteCartoon,
@@ -224,19 +225,30 @@ export default function App() {
   }, [characters])
 
   /**
-   * A new cartoon opens with something already happening.
+   * A new cartoon is one tap, with no setup in front of it.
    *
-   * An empty stage was where a first cartoon stalled: she had a cast and no idea
-   * what to do with it. With a cast, the dance starter fills the first shot; with
-   * nobody, it stays blank and the editor invites her to draw someone.
+   * The app is for making cartoons. It used to ask her to draw somebody first,
+   * which is a wall: she is ten, and she asked to make a cartoon. If there is no
+   * cast yet, Pip and Mika are painted on the spot, saved, and put on stage in the
+   * dance starter. She can redraw either of them later; she never has to.
    */
   const createCartoon = useCallback(async () => {
-    const cast = characters.map((character) => character.id)
-    const cartoon = cast.length > 0 ? starterCartoon('dance', cast) : newCartoon()
+    let cast = characters
+    if (cast.length === 0) {
+      const friends = await makeFriendPair()
+      if (friends.length > 0) {
+        for (const friend of friends) await saveCharacter(friend)
+        setCharacters(friends)
+        cast = friends
+        notify('Pip and Mika came to play. Change them whenever you like.')
+      }
+    }
+    const cartoon =
+      cast.length > 0 ? starterCartoon('dance', cast.map((friend) => friend.id)) : newCartoon()
     await saveCartoon(cartoon)
     setCartoons((previous) => [cartoon, ...previous])
     navigate(`#/cartoon/${cartoon.id}`)
-  }, [characters])
+  }, [characters, notify])
 
   /**
    * Deleting a story is deferred, like deleting a character: the words and drawings
@@ -896,18 +908,8 @@ export default function App() {
             projects={projects}
             cartoons={cartoons}
             characters={characters}
-            moves={moves}
             onCreateStory={() => void createProject()}
-            onCreateCartoon={() => {
-              // A first cartoon needs a cast; the editor's own empty state is a wall.
-              if (characters.length === 0) {
-                setSheet({ kind: 'character', id: null })
-                notify('Draw someone first — then a cartoon can star her.')
-                return
-              }
-              void createCartoon()
-            }}
-            onNewCharacter={() => setSheet({ kind: 'character', id: null })}
+            onCreateCartoon={() => void createCartoon()}
             onOpenStory={(id) => navigate(`#/story/${id}`)}
             onReadStory={(id) => navigate(`#/read/${id}`)}
             onOpenCartoon={(id) => navigate(`#/cartoon/${id}`)}

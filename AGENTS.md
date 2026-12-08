@@ -259,19 +259,24 @@ loaded). The animation stage is a 640 px canvas with a 9x11 skinning grid
 - IndexedDB is **v4**, adding `props` and `backdrops`. Stores are only ever added,
   never dropped.
 
-## One flow, not a tab bar
+## One purpose: make a cartoon
 
-- There is no tab bar. `/` is `Shelf`, a numbered flow: draw someone, tell a story,
-  make a cartoon, your things. The editor numbers its panels in the same order.
-- `#/things` is `World`, one scrolling page with People / Things / Places / Moves /
-  Kept scenes. `#/cast` and `#/world` redirect to it. Do not reintroduce tabs there;
-  the point is that she scrolls instead of guessing where a thing lives.
-- Specs must navigate by route (`page.goto('/#/things')`), never by tab click.
-- `.thing-card` appears in every group, so scope it: use
-  `.things-group` with `has: page.locator('#things-people')` rather than counting
-  every card on the page.
-- Screens are reached at `#/`, `#/things`, `#/cartoons`, `#/animate`, `#/story/:id`,
-  `#/cartoon/:id`, `#/watch/:id`, `#/read/:id`.
+The app makes cartoons. Everything else is a preliminary, and must never stand in
+front of a first cartoon.
+
+- `/` is `Shelf`: one big **Make a cartoon** button, a strip of her cartoons, and a
+  quieter "Also yours" row (drawings, new story). No numbered steps, no tab bar.
+- `createCartoon` is the whole setup: if there is no cast it paints Pip and Mika
+  (`src/lib/starter.ts`), saves them, and drops them into the `dance` starter. One
+  tap from a brand-new studio to a playing cartoon. Do not add a "draw someone
+  first" gate in front of it again — that was the wall this replaced.
+- `makeFriend` draws the friends to `DEFAULT_RIG`'s proportions, so their saved rig
+  is a real fit and no shape-guessing has to run before they move.
+- Stories remain reachable (the **New story** button, `#/story/:id`, `#/read/:id`)
+  but they are secondary; do not promote them back into the main flow.
+- `#/things` is `World`, one scrolling page: People / Things / Places / Moves /
+  Kept scenes. `#/cast` and `#/world` redirect there. Specs navigate by route and
+  scope card selectors with `.things-group` + `has: #things-people`.
 
 ## A drawing is paper, not rubber
 

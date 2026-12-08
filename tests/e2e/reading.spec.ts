@@ -67,8 +67,8 @@ test('the reader turns pages with the arrow keys and closes on Escape', async ({
 
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/$/)
-  // Back on the flow, at the top, not on a tab bar.
-  await expect(page.getByRole('heading', { name: 'Make something today' })).toBeVisible()
+  // Back at the front door, which is about cartoons and nothing else.
+  await expect(page.getByRole('heading', { name: 'Make a cartoon' })).toBeVisible()
 })
 
 test('the reader opens from inside the editor too', async ({ page }) => {
@@ -144,15 +144,20 @@ test('copying a page keeps the words, cast and star', async ({ page }) => {
   await expect(page.locator('.page-card').first().locator('textarea')).toHaveValue('She ran fast.')
 })
 
-test('a brand new studio offers a way in, not an empty grid', async ({ page }) => {
+test('a brand new studio makes a cartoon in one tap, with no drawing first', async ({ page }) => {
   await page.goto('/')
-  // The flow starts at step 1 and says what to do, rather than showing an empty grid.
-  await expect(page.getByRole('heading', { name: 'Draw someone' })).toBeVisible()
-  await expect(page.locator('.step').first()).toBeVisible()
 
-  await page.getByRole('button', { name: 'Draw the first' }).click()
-  await expect(page.locator('.sheet')).toBeVisible()
-  await expect(page.locator('.sheet').getByLabel('Name')).toBeVisible()
+  // The app makes cartoons, so the first thing on screen is that one button.
+  await expect(page.getByRole('heading', { name: 'Make a cartoon' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Draw someone' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: /Make a cartoon/ }).click()
+
+  // No character sheet, no naming, no fitting bones: straight onto a stage that
+  // already has a cast, a place and words.
+  await expect(page).toHaveURL(/#\/cartoon\//)
+  await expect(page.locator('.sheet')).toHaveCount(0)
+  await expect(page.locator('.cast-tray img')).toHaveCount(2)
 })
 
 test('a very long page never prints words over the drawing', async ({ page }) => {

@@ -119,6 +119,17 @@ Only worth doing if the app still feels thin in real use:
 
 ## Flow
 
+The app is now cartoon-first: `/` is one **Make a cartoon** button that auto-creates
+Pip and Mika if there is no cast, so a brand-new studio reaches a playing cartoon in
+one tap. Remaining simplification:
+
+- The cartoon editor still shows every panel at once (cast, moves, words, place).
+  A first-time cartoon could show only the stage, Play and "who is in it", with the
+  rest revealed on request.
+- The stand-in figures in the move sheet are still a plain stick figure.
+
+## Older notes
+
 The app is now one top-to-bottom flow on `/` (draw → story → cartoon → your things),
 with `#/things` as a single scrolling library. Remaining flow work:
 - The editor still shows every panel at once; a step-by-step reveal for a first
