@@ -38,7 +38,7 @@ export default function PropSheet({ prop, onClose, onSave }: Props) {
   return (
     <>
       {!drawing && (
-        <div className="sheet-layer" role="dialog" aria-modal="true" aria-label="A thing in her world">
+        <div className="sheet-layer" role="dialog" aria-modal="true" aria-label="A thing in your world">
           <div className="sheet">
             <div className="sheet-head">
               <button className="icon-btn" onClick={onClose} aria-label="Close">
@@ -53,7 +53,7 @@ export default function PropSheet({ prop, onClose, onSave }: Props) {
             <div className="sheet-body">
               <div className="sticker-stage">
                 {preview ? (
-                  <img src={preview} alt="The thing she drew" className="sticker-img" />
+                  <img src={preview} alt="The thing you drew" className="sticker-img" />
                 ) : (
                   <span className="sticker-empty">No drawing yet</span>
                 )}

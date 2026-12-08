@@ -97,8 +97,7 @@ export default function Cartoons({
         <div className="section-head">
           <h1>Cartoons</h1>
           <p>
-            Put your characters on a stage, give them a background and a motion, then let them
-            talk. Everything moves here.
+            Put your people on a stage, pick a place behind them, then let them talk.
           </p>
         </div>
         <div className="cartoon-blank">
@@ -106,8 +105,7 @@ export default function Cartoons({
             🎬
           </span>
           <p>
-            Cartoons need someone to star in them. Draw or photograph a character — you come
-            straight back here when she is saved.
+            A cartoon needs someone to star in it. Draw one, and you come straight back here.
           </p>
           <a className="btn btn-primary" href="#/cast/new">
             Draw someone
@@ -122,8 +120,8 @@ export default function Cartoons({
       <div className="section-head">
         <h1>Cartoons</h1>
         <p>
-          A cartoon is a few shots in a row. Put your cast on a stage, give them something to do,
-          and let them talk.
+          A cartoon is a few shots in a row. Put your people on a stage, give them something to
+          do, and let them talk.
         </p>
       </div>
 
@@ -148,7 +146,7 @@ export default function Cartoons({
               <span className="story-meta">
                 <strong>{nameOf(cartoon)}</strong>
                 <span>
-                  {cartoon.shots.length} {cartoon.shots.length === 1 ? 'shot' : 'shots'} ·{' '}
+                  {cartoon.shots.length} {cartoon.shots.length === 1 ? 'scene' : 'scenes'} ·{' '}
                   {secondsOf(cartoon)} · {timeAgo(cartoon.updatedAt)}
                 </span>
               </span>
@@ -204,7 +202,7 @@ export default function Cartoons({
       </div>
 
       {sorted.length === 0 && (
-        <p className="hint center">No cartoons yet. Tap “New cartoon” to put your cast on a stage.</p>
+        <p className="hint center">No cartoons yet. Tap “New cartoon” and your people are on a stage.</p>
       )}
     </section>
   )

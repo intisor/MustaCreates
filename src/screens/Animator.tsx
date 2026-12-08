@@ -73,13 +73,13 @@ export default function Animator({ characters, selectedId, onSelect, onRig, onPo
       <section>
         <div className="section-head">
           <h1>Make it move</h1>
-          <p>Give a drawing a skeleton, then make it walk, jump or dance.</p>
+          <p>Pick a drawing, then make it walk, jump or dance.</p>
         </div>
         <div className="anim-empty">
           <span className="anim-empty-mark" aria-hidden="true">
             ✦
           </span>
-          <p>No characters yet. Make one in the Cast, then come back here and bring it to life.</p>
+          <p>No drawings yet. Make one, then come back and make it move.</p>
           <a className="btn btn-primary" href="#/cast">
             Make a character
           </a>
@@ -195,7 +195,7 @@ export default function Animator({ characters, selectedId, onSelect, onRig, onPo
         />
         {!character.sprite && (
           <p className="anim-note">
-            This character has no drawing yet. Add one in the Cast first.
+            This one has no drawing yet. Draw it first.
           </p>
         )}
       </div>

@@ -83,9 +83,9 @@ test('publishes a story that still has no pages', async ({ page }) => {
 
 test('uses the author name from studio settings on the PDF', async ({ page }) => {
   await page.goto('/#/stories')
-  await page.getByRole('button', { name: 'Studio settings' }).click()
+  await page.getByRole('button', { name: 'Settings' }).click()
   const sheet = page.locator('.sheet')
-  await sheet.getByLabel(/Author name/).fill('Amina')
+  await sheet.getByLabel(/Your name/).fill('Amina')
   await sheet.getByRole('button', { name: 'Close' }).click()
 
   await page.getByRole('button', { name: /New story/ }).click()

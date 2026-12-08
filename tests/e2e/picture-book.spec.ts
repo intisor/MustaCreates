@@ -43,7 +43,7 @@ test('deleting a character can be undone, and Undo really restores her', async (
   await page.goto('/#/cast')
   await page.locator('.thing-card', { hasText: 'Zara' }).click()
   const sheet = page.locator('.sheet')
-  await sheet.getByRole('button', { name: 'Delete character' }).click()
+  await sheet.getByRole('button', { name: 'Delete this person' }).click()
 
   const toast = page.locator('.toast')
   await expect(toast).toContainText('Zara deleted')

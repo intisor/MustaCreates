@@ -135,7 +135,7 @@ test('a cartoon is built on the stage and still there after a reload', async ({ 
   await expect(page.getByRole('button', { name: 'Open Zara and the Moon' })).toBeVisible()
 
   // And it reaches the backup, so a wiped phone does not lose the cartoon.
-  await page.getByRole('button', { name: 'Studio settings' }).click()
+  await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.getByRole('dialog')).toContainText('cartoon')
 })
 
@@ -282,6 +282,6 @@ test('an empty cartoon deletes, after confirming', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Cartoons' })).toBeVisible()
 
   // With no cast at all, the gallery invites a character instead of a stage.
-  await expect(page.getByText(/Cartoons need someone to star in them/)).toBeVisible()
+  await expect(page.getByText(/A cartoon needs someone to star in it/)).toBeVisible()
   await expect(page.getByRole('button', { name: /New cartoon/ })).toHaveCount(0)
 })

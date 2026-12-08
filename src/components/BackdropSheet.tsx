@@ -67,7 +67,7 @@ export default function BackdropSheet({ backdrop, onClose, onSave }: Props) {
   return (
     <>
       {!drawing && (
-        <div className="sheet-layer" role="dialog" aria-modal="true" aria-label="A place in her world">
+        <div className="sheet-layer" role="dialog" aria-modal="true" aria-label="A place in your world">
           <div className="sheet">
             <div className="sheet-head">
               <button className="icon-btn" onClick={onClose} aria-label="Close">
@@ -82,7 +82,7 @@ export default function BackdropSheet({ backdrop, onClose, onSave }: Props) {
             <div className="sheet-body">
               <div className="sticker-stage backdrop-stage">
                 {preview ? (
-                  <img src={preview} alt="The place she drew" className="sticker-img" />
+                  <img src={preview} alt="The place you drew" className="sticker-img" />
                 ) : (
                   <span className="sticker-empty">No drawing yet</span>
                 )}

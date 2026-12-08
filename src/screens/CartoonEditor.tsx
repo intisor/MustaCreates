@@ -71,10 +71,10 @@ const DRAG_TYPE = 'application/x-mustacreates-character'
  * selected. No new step, no tutorial.
  */
 const RING_HELP: Record<'talk' | 'size' | 'turn' | 'bye', string> = {
-  talk: 'Talk — give her something to say.',
-  size: 'Size — make her bigger or smaller.',
-  turn: 'Turn — she faces the other way.',
-  bye: 'Bye — take her off this shot. Nothing is erased.',
+  talk: 'Talk — give them something to say.',
+  size: 'Size — make them bigger or smaller.',
+  turn: 'Turn — they face the other way.',
+  bye: 'Bye — take them off this scene. Nothing is erased.',
 }
 
 /**
@@ -203,7 +203,7 @@ export default function CartoonEditor({
       <div className="cartoon-editor">
         <div className="confirm-card">
           <h2>Throw away “{cartoonTitle(cartoon)}”?</h2>
-          <p>Every shot and every line goes with it. You can still undo for a moment afterwards.</p>
+          <p>Every scene and every line goes with it. You can still undo for a moment afterwards.</p>
           <div className="confirm-actions">
             <button className="btn btn-ghost" onClick={() => setConfirming(false)}>
               Keep it
@@ -556,7 +556,7 @@ export default function CartoonEditor({
       </div>
 
       {props.length > 0 && (
-        <div className="cast-tray things-tray" role="group" aria-label="Things she can put on stage">
+        <div className="cast-tray things-tray" role="group" aria-label="Things you can put on stage">
           {props.map((prop) => {
             const url = pictureUrl(prop)
             return (
@@ -627,7 +627,7 @@ export default function CartoonEditor({
           </div>
           {characters.length === 0 ? (
             <p className="hint">
-              There is nobody in the Cast yet. <a href="#/things">Make a character</a> and come back.
+              You have no people yet. <a href="#/things">Make a character</a> and come back.
             </p>
           ) : (
             <div className="cartoon-cast" role="group" aria-label="Add a character to the stage">
@@ -677,7 +677,7 @@ export default function CartoonEditor({
           </div>
           {moves.length > 0 && (
             <>
-              <p className="hint">Or something she made up:</p>
+              <p className="hint">Or something you made up:</p>
               <div className="motion-row moved-row" role="group" aria-label="Her own moves">
                 {moves.map((move) => (
                   <button
@@ -702,7 +702,7 @@ export default function CartoonEditor({
           )}
           {moves.length === 0 && (
             <p className="hint">
-              She can invent a move too — <a href="#/things">make one in her world</a>.
+              You can invent a move too — <a href="#/things">make one of your own</a>.
             </p>
           )}
         </div>
@@ -864,7 +864,7 @@ export default function CartoonEditor({
           ★ Keep this scene
         </button>
         <span className="hint">
-          {keepNote ?? 'Keep this place, cast and their moves — then use it in any cartoon.'}
+          {keepNote ?? 'Keep this place and the people in it — then use it again in any cartoon.'}
         </span>
       </div>
 

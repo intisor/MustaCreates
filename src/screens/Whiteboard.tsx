@@ -41,12 +41,15 @@ type Draft = {
 }
 
 type Props = {
+  /** Her name, so the page can say hello instead of feeling like a tool. */
+  name: string
   onCreateCartoon: () => void
   onCreateStory: () => void
   onKeep: (parts: KeptPart[]) => Promise<void> | void
   onOpenCartoons: () => void
   onOpenStories: () => void
   onOpenThings: () => void
+  onOpenSettings: () => void
 }
 
 const KIND_ICON: Record<PartKind, string> = {
@@ -76,12 +79,14 @@ const KIND_WORD: Record<PartKind, string> = {
  * learns to distrust the button when it is wrong.
  */
 export default function Whiteboard({
+  name,
   onCreateCartoon,
   onCreateStory,
   onKeep,
   onOpenCartoons,
   onOpenStories,
   onOpenThings,
+  onOpenSettings,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stroke = useRef<{ pointer: number; at: Point; width: number } | null>(null)
@@ -335,19 +340,45 @@ export default function Whiteboard({
             M
           </span>
           <span>
-            <strong>MustaCreates</strong>
-            <small>Your drawing table</small>
+            <strong>Hi, {name}!</strong>
+            <small>This is your drawing table</small>
           </span>
         </div>
         <div className="board-links">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenCartoons}>
-            🎬 Cartoons
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onOpenCartoons}
+            aria-label="Cartoons"
+          >
+            <span aria-hidden="true">🎬</span>
+            <span className="board-link-word">Cartoons</span>
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenStories}>
-            📖 Stories
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onOpenStories}
+            aria-label="Stories"
+          >
+            <span aria-hidden="true">📖</span>
+            <span className="board-link-word">Stories</span>
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenThings}>
-            ✎ Things
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onOpenThings}
+            aria-label="Things you made"
+          >
+            <span aria-hidden="true">✎</span>
+            <span className="board-link-word">Things</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm board-gear"
+            onClick={onOpenSettings}
+            aria-label="Settings"
+          >
+            ⚙
           </button>
         </div>
       </header>

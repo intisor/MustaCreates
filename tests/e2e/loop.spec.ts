@@ -162,7 +162,7 @@ test('a new character gets a friendly name without typing one', async ({ page })
 
   // The extra fields start folded away, so it is tap-save, not fill-a-form.
   await expect(sheet.getByLabel('Age')).toHaveCount(0)
-  await sheet.getByRole('button', { name: /More about her/ }).click()
+  await sheet.getByRole('button', { name: /More about them/ }).click()
   await expect(sheet.getByLabel('Age')).toBeVisible()
   await sheet.getByRole('button', { name: /Hide the extra details/ }).click()
   await expect(sheet.getByLabel('Age')).toHaveCount(0)

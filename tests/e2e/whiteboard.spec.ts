@@ -115,6 +115,29 @@ test('the page survives leaving and coming back, so a stray tap loses nothing', 
   expect(inked).toBeGreaterThan(200)
 })
 
+test('everything she might need is one tap from the page, including settings', async ({ page }) => {
+  await page.goto('/')
+
+  // The page replaces the app shell, so the header has to carry the doors itself.
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const sheet = page.locator('.sheet')
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByLabel(/Your name/)).toBeVisible()
+  await expect(sheet.getByText('Save a copy of everything')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await expect(sheet).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Cartoons' }).click()
+  await expect(page).toHaveURL(/#\/cartoons/)
+
+  // And a phone-width header still shows every icon.
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/')
+  for (const name of ['Cartoons', 'Stories', 'Things you made', 'Settings']) {
+    await expect(page.getByRole('button', { name })).toBeVisible()
+  }
+})
+
 test('the table leads straight into a cartoon without any of that being required', async ({ page }) => {
   await page.goto('/')
 

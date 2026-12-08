@@ -202,7 +202,7 @@ export default function App() {
           // A full disk must not look like a successful save: she would keep typing
           // into a story that never reaches storage.
           void saveProject(project).catch(() => {
-            setSaveError('Your story is too big to save. Try removing a drawing.')
+            setSaveError('This story got too big to save. Take out a drawing and try again.')
           })
         }, 350),
       )
@@ -307,7 +307,7 @@ export default function App() {
       window.setTimeout(() => {
         timers.delete(cartoon.id)
         void saveCartoon(cartoon).catch(() => {
-          setSaveError('This cartoon is too big to save.')
+          setSaveError('This cartoon got too big to save. Take out a drawing and try again.')
         })
       }, 350),
     )
@@ -389,7 +389,7 @@ export default function App() {
         ? previous.map((item) => (item.id === character.id ? character : item))
         : [...previous, character]
     })
-    notify('Character saved')
+    notify('Saved')
   }, [notify])
 
   const upsertMove = useCallback(
@@ -850,7 +850,26 @@ export default function App() {
     navigate('#/cast')
   }, [route])
 
-  if (!ready) return <div className="boot">Opening the studio…</div>
+  /**
+   * Settings is a sheet, not a screen: the drawing table hides the top bar, so the
+   * sheet is rendered on both paths. Without this, backup and protection — the two
+   * things a grown-up needs — were unreachable from the front door.
+   */
+  const settingsSheet =
+    sheet?.kind === 'settings' ? (
+      <SettingsSheet
+        author={author}
+        onAuthor={changeAuthor}
+        projects={projects}
+        characters={characters}
+        cartoons={cartoons}
+        onImport={(file) => void importBackup(file)}
+        onNotify={notify}
+        onClose={() => setSheet(null)}
+      />
+    ) : null
+
+  if (!ready) return <div className="boot">Getting your things ready…</div>
 
   // Reading takes over the screen: no tabs, no editor chrome.
   if (reading) {
@@ -861,14 +880,19 @@ export default function App() {
   }
   if (drawing) {
     return (
-      <Whiteboard
-        onCreateCartoon={() => void createCartoon()}
-        onCreateStory={() => void createProject()}
-        onKeep={keepDrawing}
-        onOpenCartoons={() => navigate('#/cartoons')}
-        onOpenStories={() => navigate('#/stories')}
-        onOpenThings={() => navigate('#/things')}
-      />
+      <>
+        <Whiteboard
+          name={author}
+          onCreateCartoon={() => void createCartoon()}
+          onCreateStory={() => void createProject()}
+          onKeep={keepDrawing}
+          onOpenCartoons={() => navigate('#/cartoons')}
+          onOpenStories={() => navigate('#/stories')}
+          onOpenThings={() => navigate('#/things')}
+          onOpenSettings={() => setSheet({ kind: 'settings' })}
+        />
+        {settingsSheet}
+      </>
     )
   }
 
@@ -887,7 +911,7 @@ export default function App() {
         <button
           className="icon-btn"
           onClick={() => setSheet({ kind: 'settings' })}
-          aria-label="Studio settings"
+          aria-label="Settings"
         >
           ⚙
         </button>
@@ -997,19 +1021,6 @@ export default function App() {
         )}
       </main>
 
-      {sheet?.kind === 'settings' && (
-        <SettingsSheet
-          author={author}
-          onAuthor={changeAuthor}
-          projects={projects}
-          characters={characters}
-          cartoons={cartoons}
-          onImport={(file) => void importBackup(file)}
-          onNotify={notify}
-          onClose={() => setSheet(null)}
-        />
-      )}
-
       {sheet?.kind === 'character' && (
         <CharacterSheet
           character={editingCharacter}
@@ -1052,6 +1063,8 @@ export default function App() {
           onSave={(backdrop) => void upsertBackdrop(backdrop)}
         />
       )}
+
+      {settingsSheet}
 
       {toast && (
         <div className="toast" role="status">

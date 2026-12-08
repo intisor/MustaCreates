@@ -197,7 +197,7 @@ type PageProps = {
 const STARTERS = [
   'Once there was',
   'But then',
-  'So she',
+  'So then',
   'Suddenly',
   'The end.',
 ]

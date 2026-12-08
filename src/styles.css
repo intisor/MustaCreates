@@ -4222,3 +4222,27 @@ button:active {
   white-space: nowrap;
   border: 0;
 }
+
+/* A narrow phone shows the page first: the top row keeps its icons and drops
+   the words, so nothing has to be scrolled sideways to be found. */
+.board-gear {
+  min-width: 38px;
+  padding: 0 8px;
+  font-size: 15px;
+}
+
+@media (max-width: 560px) {
+  .board-link-word {
+    display: none;
+  }
+
+  .board-links .btn {
+    min-width: 40px;
+    padding: 0 9px;
+    font-size: 15px;
+  }
+
+  .board-brand small {
+    display: none;
+  }
+}

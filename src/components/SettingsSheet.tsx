@@ -90,19 +90,19 @@ export default function SettingsSheet({
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             ✕
           </button>
-          <strong>Studio settings</strong>
+          <strong>Settings</strong>
           <span className="sheet-head-spacer" />
         </div>
 
         <div className="sheet-body">
           <label className="field">
-            <span>Author name (printed on the storybook)</span>
+            <span>Your name (printed on your books)</span>
             <input value={author} onChange={(event) => onAuthor(event.target.value)} />
           </label>
 
           <div>
             <div className="setting-row">
-              <span>Studio storage used</span>
+              <span>Room used on this phone</span>
               <strong>
                 {formatBytes(usage.used)}
                 {usage.quota ? ` of ${formatBytes(usage.quota)}` : ''}
@@ -115,29 +115,29 @@ export default function SettingsSheet({
 
           <div className="setting-row">
             <span>
-              Protection
+              Keeping it safe
               <br />
               <span className="hint">
                 {protectedStorage === null
                   ? 'Checking…'
                   : protectedStorage
-                    ? 'Protected from automatic clean-up'
-                    : 'Best effort — the phone can still clear it'}
+                    ? 'This phone will not tidy it away'
+                    : 'The phone could tidy it away on its own'}
               </span>
             </span>
             {!protectedStorage && (
               <button className="btn btn-ghost btn-sm" onClick={() => void protect()}>
-                Protect
+                Keep it safe
               </button>
             )}
           </div>
 
           <div className="settings-actions">
             <button className="btn btn-primary" onClick={() => void backup()}>
-              Backup the whole studio
+              Save a copy of everything
             </button>
             <label className="btn btn-ghost upload-btn">
-              Restore from a backup
+              Bring a copy back
               <input
                 type="file"
                 accept="application/json,.json"
@@ -156,8 +156,8 @@ export default function SettingsSheet({
           </p>
 
           <p className="hint">
-            The backup is one file with every story, character, cartoon and drawing inside. Keep a copy
-            in Drive or a family chat — a phone can be wiped.
+            A copy is one file with all your stories, people, cartoons and drawings inside. Keep it in
+            Drive or send it to a grown-up — a phone can get lost.
           </p>
 
           <p className="credit">Made in MustaCreates by {author.trim() || 'Mustaeenah'}</p>

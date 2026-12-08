@@ -124,7 +124,7 @@ export default function World({
       <Group
         id="things-objects"
         title="Things"
-        hint="A tree, a rocket, a cake — anything that sits in a scene."
+        hint="A tree, a rocket, a cake — anything that just sits there."
         count={props.length}
       >
         {props.length === 0 && (
@@ -165,7 +165,7 @@ export default function World({
       <Group
         id="things-places"
         title="Places"
-        hint="A whole backdrop: a forest, a bedroom, the moon."
+        hint="A whole place: a forest, your bedroom, the moon."
         count={backdrops.length}
       >
         <div className="things-grid">
@@ -212,7 +212,7 @@ export default function World({
       <Group
         id="things-moves"
         title="Moves"
-        hint="A little routine — hop, hop, spin — that any character can do."
+        hint="A little dance — hop, hop, spin — that anyone can do."
         count={moves.length}
       >
         {moves.length === 0 && (
@@ -251,7 +251,7 @@ export default function World({
       <Group
         id="things-scenes"
         title="Kept scenes"
-        hint="A stage you built and saved — cast, place and words — ready to use again."
+        hint="A stage you built and saved, ready to use again."
         count={savedScenes.length}
       >
         {savedScenes.length === 0 ? (

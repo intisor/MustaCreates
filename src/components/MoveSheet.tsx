@@ -147,7 +147,7 @@ export default function MoveSheet({ move, onClose, onSave }: Props) {
   }
 
   return (
-    <div className="sheet-layer" role="dialog" aria-modal="true" aria-label="A move she made up">
+    <div className="sheet-layer" role="dialog" aria-modal="true" aria-label="A move you made up">
       <div className="sheet">
         <div className="sheet-head">
           <button className="icon-btn" onClick={onClose} aria-label="Close">

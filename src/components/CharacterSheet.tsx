@@ -172,8 +172,8 @@ export default function CharacterSheet({ character, onClose, onSave, onDelete }:
 
             <p className="hint">
               {origin?.kind === 'photo'
-                ? 'Slide right to keep more of her pencil lines, left for a cleaner cut-out with less paper and shadow.'
-                : 'Draw in the sketch pad, or photograph a sketch on plain paper — the studio lifts it off the paper.'}
+                ? 'Slide right to keep more of the pencil lines, left for a cleaner cut-out with less paper and shadow.'
+                : 'Draw in the sketch pad, or photograph a sketch on plain paper — the app lifts it off the paper.'}
             </p>
 
             {error && <p className="error">{error}</p>}
@@ -189,7 +189,7 @@ export default function CharacterSheet({ character, onClose, onSave, onDelete }:
               aria-expanded={details}
               onClick={() => setDetails(!details)}
             >
-              {details ? 'Hide the extra details' : '✨ More about her (optional)'}
+              {details ? 'Hide the extra details' : '✨ More about them (optional)'}
             </button>
 
             {details && (
@@ -200,13 +200,13 @@ export default function CharacterSheet({ character, onClose, onSave, onDelete }:
                     <input value={age} onChange={(event) => setAge(event.target.value)} placeholder="9" />
                   </label>
                   <label className="field">
-                    <span>Biggest fear</span>
+                    <span>What scares them?</span>
                     <input value={fear} onChange={(event) => setFear(event.target.value)} placeholder="The dark" />
                   </label>
                 </div>
 
                 <label className="field">
-                  <span>Powers &amp; skills</span>
+                  <span>What can they do?</span>
                   <input
                     value={powers}
                     onChange={(event) => setPowers(event.target.value)}
@@ -215,11 +215,11 @@ export default function CharacterSheet({ character, onClose, onSave, onDelete }:
                 </label>
 
                 <label className="field">
-                  <span>Notes</span>
+                  <span>Anything else?</span>
                   <textarea
                     value={notes}
                     onChange={(event) => setNotes(event.target.value)}
-                    placeholder="Her favourite word is 'kerfuffle'."
+                    placeholder="Favourite word: kerfuffle."
                   />
                 </label>
               </>
@@ -233,7 +233,7 @@ export default function CharacterSheet({ character, onClose, onSave, onDelete }:
                   onClose()
                 }}
               >
-                Delete character
+                Delete this person
               </button>
             )}
           </div>
