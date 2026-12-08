@@ -1,7 +1,7 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { poseAt, type MotionName } from '../lib/motions'
-import { JOINTS, buildMesh, solveRig, type Joint, type Rig, type Vec } from '../lib/rig'
-import { STAGE, canvasPoint, makeLayout, paintPose, type Layout } from './stage'
+import { JOINTS, buildMesh, solveRig, type Joint, type Mask, type Rig, type Vec } from '../lib/rig'
+import { STAGE, canvasPoint, makeLayout, maskOfSprite, paintPose, type Layout } from './stage'
 
 const PICK_RADIUS = 30
 
@@ -35,6 +35,8 @@ export default function AnimStage({
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const layoutRef = useRef<Layout | null>(null)
+  /** The drawing's ink, kept so a new skeleton rebuilds the mesh from it too. */
+  const maskRef = useRef<Mask | null>(null)
   const dragRef = useRef<{ joint: Joint; draft: Rig } | null>(null)
   const clockRef = useRef(0)
   const live = useRef({ rig, hasBones, motion, playing, speed, showBones })
@@ -51,13 +53,14 @@ export default function AnimStage({
       reportLayout.current?.(null)
       return
     }
-    void createImageBitmap(sprite)
-      .then((bitmap) => {
+    void Promise.all([createImageBitmap(sprite), maskOfSprite(sprite).catch(() => null)])
+      .then(([bitmap, mask]) => {
         if (!alive) {
           bitmap.close()
           return
         }
-        layoutRef.current = makeLayout(bitmap, live.current.rig)
+        maskRef.current = mask
+        layoutRef.current = makeLayout(bitmap, live.current.rig, mask)
         reportLayout.current?.(layoutRef.current)
       })
       .catch(() => {
@@ -75,7 +78,9 @@ export default function AnimStage({
     const layout = layoutRef.current
     if (!layout) return
     layout.rig = rig
-    layout.mesh = buildMesh(rig)
+    // Same ink map as before, so dragging a dot never makes the drawing grow a
+    // hole or lose a limb.
+    layout.mesh = buildMesh(rig, 9, 11, maskRef.current)
     reportLayout.current?.(layout)
   }, [rig])
 

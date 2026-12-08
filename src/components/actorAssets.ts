@@ -60,17 +60,19 @@ export class ActorAssets {
       // A pose is the frame she framed in the animator, so it beats the flat
       // drawing — same rule the stories and the PDF use.
       const bitmap = await createImageBitmap(character.pose ?? character.sprite)
+      // The mask is read even when a rig was saved: the skin mesh needs to know
+      // where the ink is, not just where the bones are.
+      const mask = await maskOfSprite(character.sprite)
       let resolved = saved
       let fitted = false
       if (!resolved) {
-        const mask = await maskOfSprite(character.sprite)
         resolved = fitRig(mask)
         fitted = Boolean(resolved)
       }
       const useBones = Boolean(resolved)
       const settled = resolved ?? DEFAULT_RIG
-      const layout = makeLayout(bitmap, settled)
-      layout.mesh = buildMesh(settled, SCENE_COLUMNS, SCENE_ROWS)
+      const layout = makeLayout(bitmap, settled, mask)
+      layout.mesh = buildMesh(settled, SCENE_COLUMNS, SCENE_ROWS, mask)
       return { layout, hasBones: useBones, fitted, bitmap }
     } catch {
       return { layout: null, hasBones: false, fitted: false, bitmap: null }

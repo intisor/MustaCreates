@@ -9,6 +9,8 @@
 import {
   JOINTS,
   buildMesh,
+  isSmear,
+  rigidTriangles,
   skinMesh,
   solveRig,
   type Joint,
@@ -33,12 +35,14 @@ export type Layout = {
   rig: Rig
 }
 
-export function makeLayout(bitmap: ImageBitmap, rig: Rig): Layout {
+export function makeLayout(bitmap: ImageBitmap, rig: Rig, mask?: Mask | null): Layout {
   const span = STAGE * (1 - MARGIN * 2)
   const scale = Math.min(span / bitmap.width, span / bitmap.height)
   const width = bitmap.width * scale
   const height = bitmap.height * scale
-  const mesh = buildMesh(rig)
+  // Meshing only where the ink is keeps blank paper out of the rig: it has no
+  // business being dragged around by a bone.
+  const mesh = buildMesh(rig, 9, 11, mask)
   return {
     bitmap,
     box: { x: (STAGE - width) / 2, y: (STAGE - height) / 2, width, height },
@@ -248,9 +252,19 @@ export function paintPose(
 
   const skinned = skinMesh(layout.mesh, layout.rig, posed)
   const points = skinned.map((point) => canvasPoint(layout, point))
-  for (const [a, b, c] of layout.mesh.triangles) {
+  const rigid = rigidTriangles(layout.mesh, layout.rig, posed).map((corners) =>
+    corners.map((point) => canvasPoint(layout, point)),
+  )
+
+  layout.mesh.triangles.forEach(([a, b, c], index) => {
+    // A sliver bridging two parts cannot fold, so it is drawn as one rigid piece
+    // of paper instead of being stretched into a streak across the drawing.
+    if (isSmear(layout.mesh.rest, skinned, a, b, c)) {
+      drawTriangle(context, layout.bitmap, layout.uvs, rigid[index], 0, 1, 2)
+      return
+    }
     drawTriangle(context, layout.bitmap, layout.uvs, points, a, b, c)
-  }
+  })
   if (options.showBones) drawBones(context, layout, posed, options.active ?? null)
 }
 

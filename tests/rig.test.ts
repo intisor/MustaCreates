@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   BONES,
+  BONE_LIMITS,
   DEFAULT_RIG,
   JOINTS,
+  MAX_PIXEL_DRAG,
+  bonesConnected,
+  boundPixel,
   buildMesh,
+  MAX_TRIANGLE_STRETCH,
+  clampBoneAngle,
   fitRig,
+  isSmear,
+  triangleStretch,
   readRig,
   restPose,
   skinMesh,
@@ -17,6 +25,34 @@ import { MOTIONS, motionByName, motionsFor, phase, poseAt } from '../src/lib/mot
 
 function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+/**
+ * A made-up sticker: a body-shaped blob of ink on a transparent canvas.
+ *
+ * Real drawings are trimmed to their content with a thin margin of blank paper,
+ * which is exactly the blank margin that used to get skinned and smeared. The
+ * mask here has the same job, so the mesh tests exercise the real case.
+ */
+function bodyMask(width = 64, height = 96): Mask {
+  const data = new Uint8ClampedArray(width * height * 4)
+  const inside = (x: number, y: number): boolean => {
+    const u = x / width
+    const v = y / height
+    const head = Math.hypot(u - 0.5, v - 0.15) < 0.1
+    const torso = u > 0.38 && u < 0.62 && v > 0.22 && v < 0.6
+    const armL = u > 0.24 && u < 0.4 && v > 0.28 && v < 0.56
+    const armR = u > 0.6 && u < 0.76 && v > 0.28 && v < 0.56
+    const legL = u > 0.34 && u < 0.5 && v > 0.6 && v < 0.94
+    const legR = u > 0.5 && u < 0.66 && v > 0.6 && v < 0.94
+    return head || torso || armL || armR || legL || legR
+  }
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (inside(x, y)) data[(y * width + x) * 4 + 3] = 255
+    }
+  }
+  return { data, width, height }
 }
 
 function posed(angles: Partial<Record<string, number>>): Rig {
@@ -117,6 +153,48 @@ describe('reading a saved skeleton', () => {
   })
 })
 
+describe('keeping the blend honest', () => {
+  it('knows which bones share a chain', () => {
+    expect(bonesConnected('thighL', 'shinL')).toBe(true)
+    expect(bonesConnected('shinL', 'thighL')).toBe(true)
+    expect(bonesConnected('spine', 'head')).toBe(true) // spine → neck → head
+    expect(bonesConnected('armR', 'forearmR')).toBe(true)
+
+    // Opposite limbs are not connected: blending them tears the drawing in two.
+    expect(bonesConnected('shinL', 'shinR')).toBe(false)
+    expect(bonesConnected('armL', 'armR')).toBe(false)
+    expect(bonesConnected('head', 'armR')).toBe(false)
+  })
+
+  it('clamps a bone to its limits and leaves sensible angles alone', () => {
+    for (const bone of BONES) {
+      const limit = BONE_LIMITS[bone.name]
+      expect(clampBoneAngle(bone.name, limit - 1)).toBeCloseTo(limit - 1, 9)
+      expect(clampBoneAngle(bone.name, limit + 90)).toBe(limit)
+      expect(clampBoneAngle(bone.name, -limit - 90)).toBe(-limit)
+      expect(clampBoneAngle(bone.name, Number.NaN)).toBe(0)
+    }
+  })
+
+  it('applies the limits to a posed motion, not just to the helper', () => {
+    const wild = posed({ armL: 170, shinR: -400 })
+    const capped = posed({ armL: BONE_LIMITS.armL, shinR: -BONE_LIMITS.shinR })
+    for (const joint of JOINTS) {
+      expect(distance(wild[joint], capped[joint])).toBeLessThan(1e-9)
+    }
+  })
+
+  it('caps how far a point can be dragged from its anchor', () => {
+    const anchor = { x: 0.5, y: 0.5 }
+    const far = boundPixel({ x: 1.5, y: 0.5 }, anchor, 0.14)
+    expect(distance(far, anchor)).toBeCloseTo(0.14, 9)
+    expect(far.x).toBeGreaterThan(anchor.x)
+
+    const near = { x: 0.52, y: 0.49 }
+    expect(boundPixel(near, anchor, 0.14)).toEqual(near)
+  })
+})
+
 describe('the skin mesh', () => {
   const mesh = buildMesh(DEFAULT_RIG, 9, 11)
 
@@ -130,11 +208,12 @@ describe('the skin mesh', () => {
     }
   })
 
-  it('ties every vertex to two bones whose weights add to one', () => {
+  it('only blends bones that are in the same chain', () => {
     for (const weights of mesh.weights) {
-      expect(weights).toHaveLength(2)
       expect(weights[0].weight + weights[1].weight).toBeCloseTo(1, 9)
       expect(weights[0].bone).not.toBe(weights[1].bone)
+      // A shin may blend with its thigh, never with the other leg.
+      expect(bonesConnected(weights[0].bone, weights[1].bone)).toBe(true)
     }
   })
 
@@ -157,6 +236,79 @@ describe('the skin mesh', () => {
     // The top of the head follows the head bone, not the arm that moved.
     const crown = 5
     expect(distance(points[crown], mesh.rest[crown])).toBeLessThan(0.02)
+  })
+
+  it('never pulls a pixel further than a short drag from where its own bone put it', () => {
+    // The cap lives in skinMesh: compare the blend against the same mesh with
+    // every vertex tied to its nearest bone alone. The gap between the two is
+    // exactly what the blend is allowed to add, and it must stay small.
+    const rigid = {
+      ...mesh,
+      weights: mesh.weights.map((weights) => [{ bone: weights[0].bone, weight: 1 }]),
+    }
+
+    const poses = [
+      { armL: 80, forearmL: 70 },
+      { armR: -80, thighL: 45, shinL: 38 },
+      { spine: 22, neck: 20, head: 28 },
+      { thighR: -45, shinR: -38, armL: 60, armR: -60 },
+    ]
+
+    for (const angles of poses) {
+      const solved = posed(angles)
+      const blended = skinMesh(mesh, DEFAULT_RIG, solved)
+      const single = skinMesh(rigid, DEFAULT_RIG, solved)
+      blended.forEach((point, index) => {
+        expect(distance(point, single[index])).toBeLessThanOrEqual(MAX_PIXEL_DRAG + 1e-9)
+      })
+    }
+  })
+
+  it('meshes only the ink, so blank paper is never dragged along', () => {
+    const mask = bodyMask()
+    const inked = buildMesh(DEFAULT_RIG, 9, 11, mask)
+    const full = buildMesh(DEFAULT_RIG, 9, 11)
+
+    expect(inked.triangles.length).toBeGreaterThan(0)
+    expect(inked.triangles.length).toBeLessThan(full.triangles.length)
+
+    // No triangle may sit in the corners of the sticker, where the paper is empty.
+    for (const [a, b, c] of inked.triangles) {
+      for (const index of [a, b, c]) {
+        const point = inked.rest[index]
+        const corner = (point.x < 0.1 || point.x > 0.9) && (point.y < 0.06 || point.y > 0.94)
+        expect(corner).toBe(false)
+      }
+    }
+  })
+
+  it('never draws a stretched triangle, so nothing smears across the stage', () => {
+    const mask = bodyMask()
+    const inked = buildMesh(DEFAULT_RIG, 9, 11, mask)
+
+    let drawn = 0
+    let skipped = 0
+    for (const motion of MOTIONS.filter((item) => item.kind === 'bones')) {
+      for (let step = 0; step <= 10; step += 1) {
+        const solved = solveRig(DEFAULT_RIG, poseAt(motion.name, step / 10))
+        const points = skinMesh(inked, DEFAULT_RIG, solved)
+        for (const [a, b, c] of inked.triangles) {
+          const stretch = triangleStretch(inked.rest, points, a, b, c)
+          if (isSmear(inked.rest, points, a, b, c)) {
+            skipped += 1
+            expect(stretch).toBeGreaterThan(MAX_TRIANGLE_STRETCH)
+          } else {
+            drawn += 1
+            // Whatever is painted keeps its shape to within the limit.
+            expect(stretch).toBeLessThanOrEqual(MAX_TRIANGLE_STRETCH)
+          }
+        }
+      }
+    }
+
+    // The fixes work together: only a small minority of slivers ever need skipping,
+    // so the drawing stays whole rather than being eaten away.
+    expect(drawn).toBeGreaterThan(skipped * 4)
   })
 })
 
