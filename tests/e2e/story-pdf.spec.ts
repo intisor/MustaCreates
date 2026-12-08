@@ -36,10 +36,10 @@ async function downloadPdf(page: Page, buttonName: string) {
 }
 
 test('writes a story and exports it as a storybook PDF', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await addCharacter(page, 'Zara')
 
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: /New story/ }).click()
   await expect(page).toHaveURL(/#\/story\//)
 
@@ -67,7 +67,7 @@ test('writes a story and exports it as a storybook PDF', async ({ page }) => {
 })
 
 test('publishes a story that still has no pages', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: /New story/ }).click()
   await expect(page).toHaveURL(/#\/story\//)
 
@@ -82,7 +82,7 @@ test('publishes a story that still has no pages', async ({ page }) => {
 })
 
 test('uses the author name from studio settings on the PDF', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: 'Studio settings' }).click()
   const sheet = page.locator('.sheet')
   await sheet.getByLabel(/Author name/).fill('Amina')

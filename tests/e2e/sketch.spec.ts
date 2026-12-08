@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 test.use({ viewport: { width: 480, height: 900 } })
 
 async function openSketchPad(page: Page) {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.goto('/#/cast')
   await page.getByRole('button', { name: /New (character|person)/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()

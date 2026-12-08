@@ -30,7 +30,7 @@ async function drawStroke(
 
 /** Draws a figure with a head, shoulders and two legs, then saves it. */
 async function makeFigure(page: Page) {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.goto('/#/cast')
   await page.getByRole('button', { name: /New (character|person)/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()
@@ -109,7 +109,7 @@ test('saving a pose puts it into a story page and the PDF', async ({ page }) => 
   await expect(card.locator('img')).toHaveAttribute('src', /blob:/)
 
   // And a story page can now use the character.
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('The Hop')
   const storyPage = page.locator('.page-card').first()
@@ -124,7 +124,7 @@ test('saving a pose puts it into a story page and the PDF', async ({ page }) => 
 
 test('a shape with no body only gets whole-image motions', async ({ page }) => {
   // A wide flat blob: a cape, a crown, a puddle. No head, no legs.
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.goto('/#/cast')
   await page.getByRole('button', { name: /New (character|person)/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()

@@ -38,7 +38,7 @@ export default function Reader({ project, characters, author }: Props) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'ArrowRight') setIndex((current) => Math.min(total - 1, current + 1))
       if (event.key === 'ArrowLeft') setIndex((current) => Math.max(0, current - 1))
-      if (event.key === 'Escape') navigate('#/')
+      if (event.key === 'Escape') navigate('#/stories')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -60,7 +60,7 @@ export default function Reader({ project, characters, author }: Props) {
   return (
     <div className="reader" role="region" aria-label={`Reading ${title}`}>
       <div className="reader-bar">
-        <button className="icon-btn" onClick={() => navigate('#/')} aria-label="Close the story">
+        <button className="icon-btn" onClick={() => navigate('#/stories')} aria-label="Close the story">
           {'\u2715'}
         </button>
         <span className="reader-progress">

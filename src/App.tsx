@@ -45,6 +45,7 @@ import Animator from './screens/Animator'
 import CharacterSheet from './components/CharacterSheet'
 import SettingsSheet from './components/SettingsSheet'
 import World from './screens/World'
+import Whiteboard, { type KeptPart } from './screens/Whiteboard'
 import PropSheet from './components/PropSheet'
 import BackdropSheet from './components/BackdropSheet'
 import MoveSheet from './components/MoveSheet'
@@ -259,7 +260,8 @@ export default function App() {
       const removed = projectsRef.current.find((project) => project.id === id)
       if (!removed) return
       setProjects((previous) => previous.filter((project) => project.id !== id))
-      navigate('#/')
+      // Out to the story shelf, where the other books are, not to the drawing table.
+      navigate('#/stories')
 
       deleteTimers.current.set(
         id,
@@ -500,6 +502,66 @@ export default function App() {
         : [...previous, backdrop],
     )
     notify(`${backdrop.name} saved`)
+  }, [notify])
+
+  /**
+   * Everything she kept from the drawing table lands in one place: a person is a
+   * character with a skeleton, an animal or thing is a prop, and a place is a
+   * backdrop. Writing them all at once keeps one visit to the table to one save
+   * and one toast, instead of a burst of "saved" over her drawing.
+   */
+  const keepDrawing = useCallback(async (parts: KeptPart[]) => {
+    if (parts.length === 0) return
+    const now = Date.now()
+    const people: Character[] = []
+    const things: Prop[] = []
+    const places: Backdrop[] = []
+
+    for (const part of parts) {
+      const name =
+        part.name.trim() ||
+        (part.kind === 'person' ? 'Someone' : part.kind === 'place' ? 'A place' : 'A thing')
+      if (part.kind === 'person') {
+        people.push({
+          id: crypto.randomUUID(),
+          name,
+          age: '',
+          powers: '',
+          fear: '',
+          notes: '',
+          sprite: part.blob,
+          rig: part.rig,
+          pose: null,
+          createdAt: now,
+          updatedAt: now,
+        })
+      } else if (part.kind === 'place') {
+        places.push({
+          id: crypto.randomUUID(),
+          name,
+          image: part.blob,
+          createdAt: now,
+          updatedAt: now,
+        })
+      } else {
+        things.push({
+          id: crypto.randomUUID(),
+          name,
+          sprite: part.blob,
+          createdAt: now,
+          updatedAt: now,
+        })
+      }
+    }
+
+    for (const person of people) await saveCharacter(person)
+    for (const thing of things) await saveProp(thing)
+    for (const place of places) await saveBackdrop(place)
+
+    if (people.length > 0) setCharacters((previous) => [...previous, ...people])
+    if (things.length > 0) setProps((previous) => [...previous, ...things])
+    if (places.length > 0) setBackdrops((previous) => [...previous, ...places])
+    notify(`${parts.length === 1 ? 'One thing' : `${parts.length} things`} kept`)
   }, [notify])
 
   /**
@@ -761,6 +823,8 @@ export default function App() {
     ? decodeURIComponent(route.slice('#/watch/'.length)) || null
     : null
   const watching = watchingId ? cartoons.find((item) => item.id === watchingId) ?? null : null
+  /** The drawing table is the front door: a page is where a cartoon starts. */
+  const drawing = route === '#/' || route === '#/draw'
   /**
    * Old links (#/cast, #/world, #/things) all mean "your things" now. Keeping them
    * working means a bookmark or a link in a note she saved still opens something.
@@ -794,6 +858,18 @@ export default function App() {
   }
   if (watching) {
     return <Watch cartoon={watching} characters={characters} moves={moves} />
+  }
+  if (drawing) {
+    return (
+      <Whiteboard
+        onCreateCartoon={() => void createCartoon()}
+        onCreateStory={() => void createProject()}
+        onKeep={keepDrawing}
+        onOpenCartoons={() => navigate('#/cartoons')}
+        onOpenStories={() => navigate('#/stories')}
+        onOpenThings={() => navigate('#/things')}
+      />
+    )
   }
 
   return (
@@ -915,6 +991,8 @@ export default function App() {
             onOpenCartoon={(id) => navigate(`#/cartoon/${id}`)}
             onPlayCartoon={(id) => navigate(`#/watch/${id}`)}
             onOpenThings={() => navigate('#/things')}
+            onOpenCartoons={() => navigate('#/cartoons')}
+            mode={route.startsWith('#/stories') ? 'stories' : 'home'}
           />
         )}
       </main>

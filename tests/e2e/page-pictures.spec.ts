@@ -48,10 +48,10 @@ declare global {
 
 test('shares every page as a picture, not one PDF', async ({ page }) => {
   await captureShare(page)
-  await page.goto('/')
+  await page.goto('/#/stories')
   await addCharacter(page, 'Zara')
 
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('Zara and the Moon')
 
@@ -88,7 +88,7 @@ test('falls back to one downloadable zip when there is no share sheet', async ({
     Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
     Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true })
   })
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('The Ice Bridge')
   await page.locator('.page-card').first().locator('textarea').fill('It was cold.')
@@ -112,7 +112,7 @@ test('a slow export counts its pictures instead of looking frozen', async ({ pag
     }
   })
 
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('Slow story')
   await page.locator('.page-card').first().locator('textarea').fill('Page one.')
@@ -130,7 +130,7 @@ test('a slow export counts its pictures instead of looking frozen', async ({ pag
 
 test('a story with no pages still makes a cover picture', async ({ page }) => {
   await captureShare(page)
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('Just a Cover')
   await page.locator('.page-card').first().getByRole('button', { name: 'Delete page' }).click()

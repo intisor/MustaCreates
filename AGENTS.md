@@ -25,8 +25,9 @@ also run the affected e2e spec. `npm run verify` is the full gate.
 
 ## Structure
 
-- `src/App.tsx` — hash routing (`#/`, `#/cast`, `#/story/:id`, `#/read/:id`,
-  `#/animate`, `#/animate/:id`, `#/cartoons`, `#/cartoon/:id`), global state,
+- `src/App.tsx` — hash routing (`#/` = the drawing table, `#/stories`, `#/cast`,
+  `#/story/:id`, `#/read/:id`, `#/animate`, `#/animate/:id`, `#/cartoons`,
+  `#/cartoon/:id`), global state,
   autosave, backup import.
 - `src/db.ts` — IndexedDB **v3**, four stores: `projects`, `characters`,
   `cartoons`, and the legacy `scenes` (kept and migrated, never dropped).
@@ -73,6 +74,19 @@ also run the affected e2e spec. `npm run verify` is the full gate.
 - Backup format is JSON with base64 data URLs for sprites; `BACKUP_VERSION = 2`
   adds cartoons (`cartoons`). Reading must stay tolerant of version 1 and 2
   files, which carry `scenes` instead.
+
+## The drawing table (front door)
+
+`#/` is a landscape page (`src/screens/Whiteboard.tsx`, 1280×800 internal), not a
+menu. She dumps everything on one sheet, taps **Cut it up**, and
+`src/lib/whiteboard.ts` (pure: connected components, gap closing, waist split,
+shape rules) returns separate parts. Kinds are shape guesses she overrules with one
+tap; nothing is ever lost. `src/lib/cutout.ts` crops each part to a transparent
+sticker, fitting a rig only when it looks like a person. Keeping them writes a
+`Character`, `Prop` or `Backdrop` in one pass (`keepDrawing` in `App.tsx`).
+The page is kept in `sessionStorage` under `mustacreates-page`, so leaving loses
+nothing. `#/stories` is the Shelf in its stories mode; editors and the reader go
+back there, not to the table.
 
 ## Cartoon studio
 

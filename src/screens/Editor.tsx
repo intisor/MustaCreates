@@ -82,7 +82,7 @@ export default function Editor({
   return (
     <div className="editor">
       <div className="editor-top">
-        <button className="back-link" onClick={() => navigate('#/')}>
+        <button className="back-link" onClick={() => navigate('#/stories')}>
           ← All stories
         </button>
         <button className="btn btn-read btn-sm" onClick={() => navigate(`#/read/${project.id}`)}>

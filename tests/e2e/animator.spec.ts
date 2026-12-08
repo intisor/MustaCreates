@@ -23,7 +23,7 @@ async function drawStroke(
 
 /** Draws a simple figure and saves it as a character. */
 async function makeFigure(page: Page) {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.goto('/#/cast')
   await page.getByRole('button', { name: /New (character|person)/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()

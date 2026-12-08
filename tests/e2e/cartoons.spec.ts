@@ -22,7 +22,7 @@ async function drawStroke(
 
 /** One drawn character in the cast, ready for a stage. */
 async function makeFigure(page: Page, name = 'Zara') {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.goto('/#/cast')
   await page.getByRole('button', { name: /New (character|person)/ }).click()
   await page.locator('.sheet').getByRole('button', { name: /Draw it/ }).click()

@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 /** Writes a two-page story straight into the story editor. */
 async function writeStory(page: Page, title: string) {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill(title)
   await page.locator('.page-card').first().locator('textarea').fill('Zara climbed the hill.')
@@ -66,9 +66,9 @@ test('the reader turns pages with the arrow keys and closes on Escape', async ({
   await expect(reader.locator('.reader-progress')).toHaveText('1 / 4')
 
   await page.keyboard.press('Escape')
-  await expect(page).toHaveURL(/#\/$/)
-  // Back at the front door, which is about cartoons and nothing else.
-  await expect(page.getByRole('heading', { name: 'Make a cartoon' })).toBeVisible()
+  await expect(page).toHaveURL(/#\/stories$/)
+  // Back on the story shelf, where she keeps her books.
+  await expect(page.getByRole('heading', { name: 'Your stories', exact: true })).toBeVisible()
 })
 
 test('the reader opens from inside the editor too', async ({ page }) => {
@@ -86,8 +86,8 @@ test('deleting a story can be undone, and the words come back', async ({ page })
   await writeStory(page, 'Doomed story')
   await page.getByRole('button', { name: 'Delete story' }).click()
 
-  // Straight out to the shelf, with a way back.
-  await expect(page).toHaveURL(/#\/$/)
+  // Straight out to the story shelf, with a way back.
+  await expect(page).toHaveURL(/#\/stories$/)
   const toast = page.locator('.toast')
   await expect(toast).toContainText('Doomed story deleted')
   await expect(page.locator('.home-card', { hasText: 'Doomed story' })).toHaveCount(0)
@@ -130,7 +130,7 @@ test('deleting a page can be undone, in the right place', async ({ page }) => {
 })
 
 test('copying a page keeps the words, cast and star', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: /New story/ }).click()
   const first = page.locator('.page-card').first()
   await first.locator('textarea').fill('She ran fast.')
@@ -144,14 +144,17 @@ test('copying a page keeps the words, cast and star', async ({ page }) => {
   await expect(page.locator('.page-card').first().locator('textarea')).toHaveValue('She ran fast.')
 })
 
-test('a brand new studio makes a cartoon in one tap, with no drawing first', async ({ page }) => {
+test('a brand new studio opens on a drawing page, and makes a cartoon in one tap', async ({ page }) => {
   await page.goto('/')
 
-  // The app makes cartoons, so the first thing on screen is that one button.
-  await expect(page.getByRole('heading', { name: 'Make a cartoon' })).toBeVisible()
+  // The front door is the page itself, not a menu: she can draw before she
+  // decides anything, and nothing has to be set up first.
+  await expect(page.locator('canvas.board-canvas')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Draw someone' })).toHaveCount(0)
+  await expect(page.locator('.cta', { hasText: 'Cut it up' })).toBeVisible()
 
-  await page.getByRole('button', { name: /Make a cartoon/ }).click()
+  // If she would rather start with friends, one tap still skips all the setup.
+  await page.getByRole('button', { name: /Make a cartoon now/ }).click()
 
   // No character sheet, no naming, no fitting bones: straight onto a stage that
   // already has a cast, a place and words.
@@ -161,7 +164,7 @@ test('a brand new studio makes a cartoon in one tap, with no drawing first', asy
 })
 
 test('a very long page never prints words over the drawing', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.getByRole('button', { name: /New story/ }).click()
   const long = Array.from(
     { length: 9 },

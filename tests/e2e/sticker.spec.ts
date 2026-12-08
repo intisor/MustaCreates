@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 async function openNewCharacter(page: Page) {
-  await page.goto('/')
+  await page.goto('/#/stories')
   await page.goto('/#/cast')
   await page.getByRole('button', { name: /New (character|person)/ }).click()
   const sheet = page.locator('.sheet')
