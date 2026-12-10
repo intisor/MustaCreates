@@ -33,9 +33,9 @@ export type ActorRect = {
 const keyOf = (character: Character, rig: Rig | null) =>
   `${character.id}:${rig ? 'rig:' + JSON.stringify(rig) : 'auto'}`
 
-/** Scene meshes are cheaper than the solo animator's: 7x9 is 132 triangles. */
-const SCENE_COLUMNS = 7
-const SCENE_ROWS = 9
+/** Finer 12x14 grid keeps limb ink crisp without pulling torso/head ink. */
+const SCENE_COLUMNS = 12
+const SCENE_ROWS = 14
 
 export class ActorAssets {
   private cache = new Map<string, Promise<ActorAsset>>()
@@ -70,7 +70,11 @@ export class ActorAssets {
       const useBones = Boolean(resolved)
       const settled = resolved ?? DEFAULT_RIG
       const layout = makeLayout(bitmap, settled)
-      layout.mesh = buildMesh(settled, SCENE_COLUMNS, SCENE_ROWS)
+      layout.mesh = buildMesh(settled, SCENE_COLUMNS, SCENE_ROWS, bitmap.width / Math.max(1, bitmap.height))
+      layout.uvs = layout.mesh.rest.map((point) => ({
+        x: point.x * bitmap.width,
+        y: point.y * bitmap.height,
+      }))
       return { layout, hasBones: useBones, fitted, bitmap }
     } catch {
       return { layout: null, hasBones: false, fitted: false, bitmap: null }

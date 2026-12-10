@@ -165,9 +165,11 @@ export default function CartoonEditor({
 
   /** Adds her where the finger is, and opens the words box: the flow she expects. */
   const dropActor = useCallback(
-    (characterId: string, x: number, y: number, kind: 'character' | 'prop' = 'character') => {
+    (characterId: string, x?: number, y?: number, kind: 'character' | 'prop' = 'character') => {
       if (!shot) return
-      const next = addActor(cartoon, shot.id, characterId, crypto.randomUUID(), { x, y }, kind)
+      // No position means the next free spot, so a second tap never lands on the first.
+      const at = x === undefined || y === undefined ? undefined : { x, y }
+      const next = addActor(cartoon, shot.id, characterId, crypto.randomUUID(), at, kind)
       const added = next.shots
         .find((item) => item.id === shot.id)
         ?.actors.slice(-1)[0]
@@ -293,6 +295,8 @@ export default function CartoonEditor({
         <CartoonStage
           shot={shot}
           characters={characters}
+          props={props}
+          backdrops={backdrops}
           moves={moves}
           playing={playing}
           revision={cartoon.updatedAt}
@@ -429,6 +433,8 @@ export default function CartoonEditor({
       <ShotStrip
         cartoon={cartoon}
         characters={characters}
+        props={props}
+        backdrops={backdrops}
         activeId={shot.id}
         menuFor={menuFor}
         onMenu={setMenuFor}
@@ -541,7 +547,7 @@ export default function CartoonEditor({
                 setCarrying(null)
                 setIncoming(null)
               }}
-              onClick={() => dropActor(character.id, 0.5, 0.94)}
+              onClick={() => dropActor(character.id)}
               title={`Drag ${label} onto the stage`}
             >
               {url ? <img src={url} alt="" /> : <span className="cast-initial">{label.slice(0, 1)}</span>}
@@ -639,7 +645,7 @@ export default function CartoonEditor({
                     key={character.id}
                     type="button"
                     className="cast-chip"
-                    onClick={() => dropActor(character.id, 0.5, 0.94)}
+                    onClick={() => dropActor(character.id)}
                   >
                     {url ? <img src={url} alt="" /> : <span className="cast-initial">{label.slice(0, 1)}</span>}
                     <span>{label}</span>

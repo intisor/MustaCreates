@@ -59,6 +59,9 @@ export default function Cartoons({
     return suggestedCartoonTitle(cartoon, names)
   }
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  // Bumped when the drawings finish loading, so a card that painted early repaints
+  // with its cast instead of showing an empty stage until something else changes.
+  const [castTick, setCastTick] = useState(0)
 
   // A menu left open must not survive a tap somewhere else, or it looks stuck.
   useEffect(() => {
@@ -83,7 +86,9 @@ export default function Cartoons({
         const asset = await assets.current.asset(character)
         if (alive) layouts.current.set(character.id, asset)
       }),
-    )
+    ).then(() => {
+      if (alive) setCastTick((tick) => tick + 1)
+    })
     return () => {
       alive = false
     }
@@ -143,6 +148,7 @@ export default function Cartoons({
                   scratch={scratch}
                   lead={leadCharacterId(cartoon)}
                   moves={moveIndex}
+                  tick={castTick}
                 />
               </span>
               <span className="story-meta">
@@ -221,9 +227,10 @@ type ThumbProps = {
   scratch: { current: HTMLCanvasElement | null }
   lead: string | null
   moves: Map<string, Move>
+  tick: number
 }
 
-function CartoonThumb({ cartoon, lookup, scratch, lead, moves }: ThumbProps) {
+function CartoonThumb({ cartoon, lookup, scratch, lead, moves, tick }: ThumbProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const first = shotAt(cartoon, 0)
 
@@ -247,7 +254,7 @@ function CartoonThumb({ cartoon, lookup, scratch, lead, moves }: ThumbProps) {
       window.cancelAnimationFrame(frame)
       window.clearTimeout(timer)
     }
-  }, [first, lookup, scratch, moves])
+  }, [first, lookup, scratch, moves, tick])
 
   return (
     <>

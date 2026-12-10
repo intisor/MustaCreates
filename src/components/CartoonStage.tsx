@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { Character } from '../types'
+import type { Backdrop, Character, Prop } from '../types'
 import type { Shot } from '../lib/cartoon'
 import type { Move } from '../lib/motions'
 import { ActorAssets, type ActorAsset } from './actorAssets'
@@ -26,6 +26,8 @@ type Props = {
   incoming?: { characterId: string; x: number; y: number } | null
   /** Her invented moves, so an actor with one really performs it. */
   moves?: Move[]
+  props?: Prop[]
+  backdrops?: Backdrop[]
 }
 
 type Drag =
@@ -52,10 +54,13 @@ export default function CartoonStage({
   onCommit,
   incoming,
   moves,
+  props = [],
+  backdrops = [],
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const assets = useRef(new ActorAssets())
   const layouts = useRef(new Map<string, ActorAsset>())
+  const backdropImages = useRef(new Map<string, HTMLImageElement>())
   const scratch = useRef<HTMLCanvasElement | null>(null)
   const clock = useRef(0)
   const drag = useRef<Drag | null>(null)
@@ -77,21 +82,71 @@ export default function CartoonStage({
   useEffect(() => {
     let alive = true
     const byId = new Map(characters.map((character) => [character.id, character]))
-    const wanted = new Map<string, Character>()
+    const propById = new Map(props.map((item) => [item.id, item]))
+    const wantedChars = new Map<string, Character>()
+    const wantedProps = new Map<string, Prop>()
     for (const actor of shot.actors) {
-      const character = byId.get(actor.characterId)
-      if (character) wanted.set(character.id, character)
+      if (actor.kind === 'prop') {
+        const prop = propById.get(actor.characterId)
+        if (prop) wantedProps.set(prop.id, prop)
+      } else {
+        const character = byId.get(actor.characterId)
+        if (character) wantedChars.set(character.id, character)
+      }
     }
-    void Promise.all(
-      [...wanted.values()].map(async (character) => {
+    void Promise.all([
+      ...[...wantedChars.values()].map(async (character) => {
         const asset = await assets.current.asset(character)
         if (alive) layouts.current.set(character.id, asset)
       }),
-    )
+      ...[...wantedProps.values()].map(async (prop) => {
+        const asset = await assets.current.asset(
+          {
+            id: prop.id,
+            name: prop.name,
+            sprite: prop.sprite,
+            rig: null,
+            pose: null,
+            age: '',
+            powers: '',
+            fear: '',
+            notes: '',
+            createdAt: prop.createdAt,
+            updatedAt: prop.updatedAt,
+          },
+          null,
+        )
+        if (alive) layouts.current.set(prop.id, asset)
+      }),
+    ])
     return () => {
       alive = false
     }
-  }, [characters, shot.actors])
+  }, [characters, props, shot.actors])
+
+  useEffect(() => {
+    let alive = true
+    const urls: string[] = []
+    const next = new Map<string, HTMLImageElement>()
+    for (const backdrop of backdrops) {
+      if (!backdrop.image) continue
+      const url = URL.createObjectURL(backdrop.image)
+      urls.push(url)
+      const img = new Image()
+      img.onload = () => {
+        if (alive) {
+          next.set(backdrop.id, img)
+          backdropImages.current = new Map(next)
+        }
+      }
+      img.src = url
+    }
+    if (backdrops.length === 0) backdropImages.current = new Map()
+    return () => {
+      alive = false
+      for (const url of urls) URL.revokeObjectURL(url)
+    }
+  }, [backdrops])
 
   // Resize the backing store to the element, so the drawing is sharp on a phone.
   useEffect(() => {
@@ -143,6 +198,7 @@ export default function CartoonStage({
       // staggered by `renderShot`, so two actors never move in perfect lockstep.
       renderShot(context, size, state.shot, lookup, pad, clock.current * 1000, {
         moves: moveIndex.current,
+        backdrops: backdropImages.current,
       })
       if (state.selectedId) paintSelection(context, size, state.selectedId, state.shot)
       if (state.incoming) paintLanding(context, size, state.incoming)

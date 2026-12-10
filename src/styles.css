@@ -3685,3 +3685,409 @@ button:active {
   font-size: 10px;
   vertical-align: 1px;
 }
+
+/* ---------- Unified Landscape Whitebox Studio ---------- */
+
+.content:has(.studio) {
+  max-width: 1180px;
+  padding: 14px 18px 24px;
+}
+
+.studio {
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.studio-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.studio-title-input {
+  flex: 1 1 220px;
+  min-width: 160px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--line, #e5e0d8);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink, #1b1726);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 750;
+}
+
+.studio-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-library-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 6px;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.studio-library-links a {
+  color: var(--ink-soft, #6b657a);
+  text-decoration: none;
+}
+
+.studio-library-links a:hover {
+  color: var(--ink, #1b1726);
+  text-decoration: underline;
+}
+
+.studio-workspace {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (min-width: 820px) {
+  .studio-workspace {
+    grid-template-columns: minmax(0, 1.25fr) minmax(290px, 380px);
+  }
+}
+
+.studio-stage-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.studio-whitebox {
+  position: relative;
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
+  aspect-ratio: 1;
+  background: #fff;
+  border: 2px solid var(--line, #e5e0d8);
+  border-radius: 20px;
+  box-shadow: 0 6px 24px rgba(27, 23, 38, 0.08);
+  overflow: hidden;
+}
+
+.studio-whitebox > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.studio-draw-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+  z-index: 4;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.studio-draw-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: #fff;
+  border: 1.5px solid var(--line, #e5e0d8);
+  border-radius: 16px;
+}
+
+.studio-draw-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.studio-draw-kinds,
+.studio-draw-sizes,
+.studio-draw-colors,
+.studio-draw-actions,
+.studio-speaker-pills,
+.studio-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.studio-draw-colors .swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.studio-draw-colors .swatch.on {
+  border-color: var(--ink, #1b1726);
+  transform: scale(1.12);
+}
+
+.studio-draw-sizes .size-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line, #e5e0d8);
+  background: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.studio-draw-sizes .size-btn.on {
+  border-color: var(--ink, #1b1726);
+  background: rgba(27, 23, 38, 0.08);
+}
+
+.studio-draw-sizes .size-dot {
+  border-radius: 50%;
+  background: var(--ink, #1b1726);
+  display: block;
+}
+
+.studio-put-btn {
+  margin-left: auto;
+}
+
+.studio-stage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.studio-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.studio-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #fffdf8;
+  border: 1.5px solid var(--line, #e5e0d8);
+  border-radius: 16px;
+}
+
+.studio-panel h3 {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--ink, #1b1726);
+}
+
+.studio-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pill-btn {
+  padding: 6px 11px;
+  border: 1.5px solid var(--line, #e5e0d8);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink, #1b1726);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pill-btn.on {
+  border-color: var(--ink, #1b1726);
+  background: var(--ink, #1b1726);
+  color: #fff8ef;
+}
+
+.studio-words-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line, #e5e0d8);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink, #1b1726);
+  font: inherit;
+  font-size: 0.95rem;
+  resize: none;
+}
+
+.studio-cast-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studio-hold-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-soft, #6b657a);
+}
+
+.studio-hold-label input {
+  width: 100%;
+}
+
+.studio-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.studio-actor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.studio-size-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+/* ---------- Ten-year-old pass (docs/ethnography) ---------- */
+
+/*
+ * A fingertip is not a mouse pointer. Anything she taps repeatedly gets 44 px,
+ * the size of a ten-year-old's fingertip.
+ */
+.studio-library-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line, #e5e0d8);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink, #1b1726);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.studio-draw-sizes button,
+.studio-draw-colors .swatch {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.studio-draw-kinds .pill-btn,
+.studio-speaker-pills .pill-btn,
+.bones-invite .btn {
+  min-height: 44px;
+}
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* The words belong to the stage, not to a panel 870 px below it. The order comes
+   from the markup in `Studio.tsx`: stage, name prompt, words, buttons, filmstrip. */
+.studio-words-panel {
+  margin-top: 10px;
+}
+
+/* "What is her name?" — asked where the drawing just appeared. */
+.name-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1.5px solid #f0c9a8;
+  border-radius: 16px;
+  background: #fff4e6;
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.name-prompt input {
+  flex: 1 1 140px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line, #e5e0d8);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: 1rem;
+}
+
+/* A long title wraps onto a second line instead of hiding its end. */
+.title-input,
+.studio-title-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  overflow: hidden;
+  line-height: 1.15;
+}
+
+/* Five story starters wrap rather than clipping "Suddenly". */
+.starter-row {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+/* The Play pill stops sitting on top of "1 shot · 2.6s". */
+.cartoon-card .story-meta {
+  padding-right: 84px;
+}
+
+/* Keep the last line clear of the fixed export bar. */
+.app.in-editor {
+  padding-bottom: calc(124px + var(--safe-bottom));
+}
+
+/* The player uses the height it has, and the title gets its own row. */
+.watch-canvas {
+  width: min(94vw, 68vh, 640px);
+}
+
+.watch-bar {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.watch-title {
+  flex: 1 1 100%;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  line-height: 1.2;
+}

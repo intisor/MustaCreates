@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { Character } from '../types'
+import type { Backdrop, Character, Prop } from '../types'
 import type { Cartoon, Shot } from '../lib/cartoon'
 import { cartoonDuration, mainLine, shotDuration, shotName } from '../lib/cartoon'
 import { ActorAssets, type ActorAsset } from './actorAssets'
@@ -19,6 +19,8 @@ type Props = {
   onRemove: (shotId: string) => void
   /** Dragging a little actor dot from one shot to another moves her between them. */
   onActorDrop: (actorId: string, fromShotId: string, toShotId: string) => void
+  props?: Prop[]
+  backdrops?: Backdrop[]
 }
 
 const ACTOR_TYPE = 'application/x-mustacreates-shot-actor'
@@ -44,9 +46,12 @@ export default function ShotStrip({
   onMove,
   onRemove,
   onActorDrop,
+  props = [],
+  backdrops = [],
 }: Props) {
   const assets = useRef(new ActorAssets())
   const layouts = useRef(new Map<string, ActorAsset>())
+  const backdropImages = useRef(new Map<string, HTMLImageElement>())
   const scratch = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
@@ -58,16 +63,59 @@ export default function ShotStrip({
     if (!scratch.current) scratch.current = makeScratch()
     let alive = true
     const byId = new Map(characters.map((character) => [character.id, character]))
-    void Promise.all(
-      [...byId.values()].map(async (character) => {
+    void Promise.all([
+      ...[...byId.values()].map(async (character) => {
         const asset = await assets.current.asset(character)
         if (alive) layouts.current.set(character.id, asset)
       }),
-    )
+      ...props.map(async (prop) => {
+        const asset = await assets.current.asset(
+          {
+            id: prop.id,
+            name: prop.name,
+            sprite: prop.sprite,
+            rig: null,
+            pose: null,
+            age: '',
+            powers: '',
+            fear: '',
+            notes: '',
+            createdAt: prop.createdAt,
+            updatedAt: prop.updatedAt,
+          },
+          null,
+        )
+        if (alive) layouts.current.set(prop.id, asset)
+      }),
+    ])
     return () => {
       alive = false
     }
-  }, [characters])
+  }, [characters, props])
+
+  useEffect(() => {
+    let alive = true
+    const urls: string[] = []
+    const next = new Map<string, HTMLImageElement>()
+    for (const backdrop of backdrops) {
+      if (!backdrop.image) continue
+      const url = URL.createObjectURL(backdrop.image)
+      urls.push(url)
+      const img = new Image()
+      img.onload = () => {
+        if (alive) {
+          next.set(backdrop.id, img)
+          backdropImages.current = new Map(next)
+        }
+      }
+      img.src = url
+    }
+    if (backdrops.length === 0) backdropImages.current = new Map()
+    return () => {
+      alive = false
+      for (const url of urls) URL.revokeObjectURL(url)
+    }
+  }, [backdrops])
 
   const lookup = (characterId: string) => layouts.current.get(characterId)
 
@@ -90,6 +138,7 @@ export default function ShotStrip({
             active={shot.id === activeId}
             menuOpen={menuFor === shot.id}
             lookup={lookup}
+            backdrops={backdropImages.current}
             scratch={scratch}
             onMenu={() => onMenu(menuFor === shot.id ? null : shot.id)}
             onPick={() => onPick(shot.id)}
@@ -121,6 +170,7 @@ type ThumbProps = {
   active: boolean
   menuOpen: boolean
   lookup: (characterId: string) => ActorAsset | undefined
+  backdrops: Map<string, HTMLImageElement>
   scratch: { current: HTMLCanvasElement | null }
   onMenu: () => void
   onPick: () => void
@@ -141,6 +191,7 @@ function ShotThumb({
   active,
   menuOpen,
   lookup,
+  backdrops,
   scratch,
   onMenu,
   onPick,
@@ -169,7 +220,10 @@ function ShotThumb({
     const paint = () => {
       context.setTransform(1, 0, 0, 1, 0, 0)
       context.clearRect(0, 0, THUMB, THUMB)
-      renderShot(context, THUMB, shot, lookup, scratch.current!, 0, { stagger: false })
+      renderShot(context, THUMB, shot, lookup, scratch.current!, 0, {
+        stagger: false,
+        backdrops,
+      })
     }
     paint()
     frame = window.requestAnimationFrame(paint)

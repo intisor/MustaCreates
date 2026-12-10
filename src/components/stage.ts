@@ -38,7 +38,7 @@ export function makeLayout(bitmap: ImageBitmap, rig: Rig): Layout {
   const scale = Math.min(span / bitmap.width, span / bitmap.height)
   const width = bitmap.width * scale
   const height = bitmap.height * scale
-  const mesh = buildMesh(rig)
+  const mesh = buildMesh(rig, 9, 11, width / Math.max(1, height))
   return {
     bitmap,
     box: { x: (STAGE - width) / 2, y: (STAGE - height) / 2, width, height },
@@ -226,7 +226,8 @@ export function paintPose(
   context.setTransform(1, 0, 0, 1, 0, 0)
   context.clearRect(0, 0, STAGE, STAGE)
 
-  const posed = solveRig(layout.rig, pose)
+  const aspect = layout.box.width / Math.max(1, layout.box.height)
+  const posed = solveRig(layout.rig, pose, aspect)
 
   if (!options.useBones) {    // No skeleton: draw the whole bitmap where the pose moved its box.
     const origin = canvasPoint(layout, { x: 0, y: 0 })
@@ -246,7 +247,7 @@ export function paintPose(
     return
   }
 
-  const skinned = skinMesh(layout.mesh, layout.rig, posed)
+  const skinned = skinMesh(layout.mesh, layout.rig, posed, aspect)
   const points = skinned.map((point) => canvasPoint(layout, point))
   for (const [a, b, c] of layout.mesh.triangles) {
     drawTriangle(context, layout.bitmap, layout.uvs, points, a, b, c)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Character } from '../types'
+import type { Backdrop, Character, Prop } from '../types'
 import type { Cartoon } from '../lib/cartoon'
 import { cartoonDuration, mainLine, shotAtTime } from '../lib/cartoon'
 import { ActorAssets } from '../components/actorAssets'
@@ -11,7 +11,11 @@ import { useNarration } from '../hooks/useNarration'
 type Props = {
   cartoon: Cartoon
   characters: Character[]
+  props?: Prop[]
+  backdrops?: Backdrop[]
   moves?: Move[]
+  onShare?: () => void
+  sharing?: boolean
 }
 
 /**
@@ -21,7 +25,15 @@ type Props = {
  * Every drawing is loaded once before the clock starts, so the first play does not
  * begin with empty frames.
  */
-export default function Watch({ cartoon, characters, moves = [] }: Props) {
+export default function Watch({
+  cartoon,
+  characters,
+  props = [],
+  backdrops = [],
+  moves = [],
+  onShare,
+  sharing = false,
+}: Props) {
   const [playing, setPlaying] = useState(true)
   const [clock, setClock] = useState(0)
   const [ready, setReady] = useState(false)
@@ -32,6 +44,7 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
   // second, so it is memoised on the list rather than on the clock.
   const moveIndex = useMemo(() => new Map(moves.map((move) => [move.id, move])), [moves])
   const bank = useRef(new Map<string, Awaited<ReturnType<ActorAssets['asset']>>>())
+  const backdropImages = useRef(new Map<string, HTMLImageElement>())
 
   const total = Math.max(1, cartoonDuration(cartoon))
   const at = shotAtTime(cartoon, clock)
@@ -48,18 +61,53 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
   // Load every drawing once; the loop below only paints.
   useEffect(() => {
     let alive = true
-    void Promise.all(
-      characters.map(async (character) => {
+    const urls: string[] = []
+    void Promise.all([
+      ...characters.map(async (character) => {
         const asset = await assets.current.asset(character)
         if (alive) bank.current.set(character.id, asset)
       }),
-    ).then(() => {
+      ...props.map(async (prop) => {
+        const asset = await assets.current.asset(
+          {
+            id: prop.id,
+            name: prop.name,
+            sprite: prop.sprite,
+            rig: null,
+            pose: null,
+            age: '',
+            powers: '',
+            fear: '',
+            notes: '',
+            createdAt: prop.createdAt,
+            updatedAt: prop.updatedAt,
+          },
+          null,
+        )
+        if (alive) bank.current.set(prop.id, asset)
+      }),
+      ...backdrops.map(async (backdrop) => {
+        if (!backdrop.image) return
+        const url = URL.createObjectURL(backdrop.image)
+        urls.push(url)
+        await new Promise<void>((resolve) => {
+          const img = new Image()
+          img.onload = () => {
+            if (alive) backdropImages.current.set(backdrop.id, img)
+            resolve()
+          }
+          img.onerror = () => resolve()
+          img.src = url
+        })
+      }),
+    ]).then(() => {
       if (alive) setReady(true)
     })
     return () => {
       alive = false
+      for (const url of urls) URL.revokeObjectURL(url)
     }
-  }, [characters])
+  }, [characters, props, backdrops])
 
   useEffect(() => {
     if (!ready || !playing) return
@@ -125,6 +173,7 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
         ready={ready}
         lookup={(characterId) => bank.current.get(characterId)}
         moves={moveIndex}
+        backdrops={backdropImages.current}
       />
 
       {!ready && <p className="watch-note">Getting ready…</p>}
@@ -136,6 +185,8 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
       )}
 
       <div className="watch-bar">
+        {/* The title comes first for the eye, the tab key and the screen reader. */}
+        <span className="watch-title">{cartoon.title.trim() || 'My cartoon'}</span>
         <button
           className="watch-back"
           onClick={() => navigate('#/cartoons')}
@@ -143,7 +194,6 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
         >
           ✕
         </button>
-        <span className="watch-title">{cartoon.title.trim() || 'My cartoon'}</span>
         {narration.supported && (
           <button
             type="button"
@@ -174,6 +224,16 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
         >
           {playing ? 'Pause' : ended ? '↻ Again' : 'Play'}
         </button>
+        {onShare && (
+          <button
+            type="button"
+            className="watch-play"
+            disabled={sharing}
+            onClick={onShare}
+          >
+            {sharing ? 'Sharing…' : 'Share'}
+          </button>
+        )}
       </div>
 
       <div className="watch-dots" aria-hidden="true">
@@ -198,13 +258,14 @@ type CanvasProps = {
   clock: number
   ready: boolean
   moves: Map<string, Move>
+  backdrops: Map<string, HTMLImageElement>
   lookup: (characterId: string) => ReturnType<ActorAssets['asset']> extends Promise<infer T>
     ? T | undefined
     : never
 }
 
 /** The frame itself. Kept apart so the player's chrome re-renders cheaply. */
-function WatchCanvas({ cartoon, clock, ready, lookup, moves }: CanvasProps) {
+function WatchCanvas({ cartoon, clock, ready, lookup, moves, backdrops }: CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const scratch = useRef<HTMLCanvasElement | null>(null)
 
@@ -218,8 +279,9 @@ function WatchCanvas({ cartoon, clock, ready, lookup, moves }: CanvasProps) {
     if (!ready) return
     renderCartoonFrame(context, canvas.width, cartoon, lookup, scratch.current, clock, {
       moves,
+      backdrops,
     })
-  }, [cartoon, clock, ready, lookup, moves])
+  }, [cartoon, clock, ready, lookup, moves, backdrops])
 
   return (
     <canvas

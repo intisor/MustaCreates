@@ -13,6 +13,7 @@
 import type { Cartoon, Shot } from '../lib/cartoon'
 import { shotAtTime, speakingLines } from '../lib/cartoon'
 import { motionByName, poseAt, resolveActorMotion, type Move } from '../lib/motions'
+import { limbOnlyPose } from '../lib/rig'
 import { backgroundByName, type BackgroundName } from '../lib/scene'
 import { fitText } from '../lib/wrap'
 import { paintActor, STAGE, type Layout } from './stage'
@@ -408,7 +409,8 @@ export function renderShot(
     const motion = motionByName(doing.motion)
     // Whole-image motions never need a skeleton, even when one is fitted.
     const useBones = motion.kind === 'bones' && asset.hasBones
-    paintActor(ctx, scratch, asset.layout, poseAt(doing.motion, doing.seconds), {
+    const rawPose = poseAt(doing.motion, doing.seconds)
+    paintActor(ctx, scratch, asset.layout, useBones ? limbOnlyPose(rawPose) : rawPose, {
       stage: size,
       x: actor.x,
       y: actor.y,

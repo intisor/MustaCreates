@@ -28,10 +28,11 @@ import {
   saveSavedScene,
 } from './db'
 import { navigate, useRoute } from './lib/router'
-import { downloadBlob, shareOrBundle } from './lib/files'
+import { downloadBlob, shareOrBundle, shareOrDownload } from './lib/files'
 import { readBackup } from './lib/backup'
 import { makeZip } from './lib/zip'
 import { newStoryPage, removeCharacterFromProjects } from './lib/pages'
+import { pickName } from './lib/names'
 import { slugify } from './lib/slug'
 import { storyTitle } from './lib/title'
 import Shelf from './screens/Shelf'
@@ -44,6 +45,7 @@ import Animator from './screens/Animator'
 import CharacterSheet from './components/CharacterSheet'
 import SettingsSheet from './components/SettingsSheet'
 import World from './screens/World'
+import Studio from './screens/Studio'
 import PropSheet from './components/PropSheet'
 import BackdropSheet from './components/BackdropSheet'
 import MoveSheet from './components/MoveSheet'
@@ -51,6 +53,19 @@ import { adoptMove, detachMove } from './lib/world'
 
 const AUTHOR_KEY = 'mustacreates:author'
 const DEFAULT_AUTHOR = 'Mustaeenah'
+
+/**
+ * Adds imported records to what is already on the shelf.
+ *
+ * Restoring used to replace the in-memory lists, so her own stories and cartoons
+ * vanished from the screen until the next reload even though they were still on the
+ * phone. Merging by id keeps both, and a restored copy of the same id still wins.
+ */
+function mergeById<T extends { id: string }>(current: T[], incoming: T[]): T[] {
+  const byId = new Map(current.map((item) => [item.id, item]))
+  for (const item of incoming) byId.set(item.id, item)
+  return [...byId.values()]
+}
 
 function readAuthor(): string {
   try {
@@ -247,7 +262,8 @@ export default function App() {
       const removed = projectsRef.current.find((project) => project.id === id)
       if (!removed) return
       setProjects((previous) => previous.filter((project) => project.id !== id))
-      navigate('#/')
+      // Back to the story list, not to the cartoon studio at "/".
+      navigate('#/shelf')
 
       deleteTimers.current.set(
         id,
@@ -694,6 +710,94 @@ export default function App() {
     [author, characters, notify],
   )
 
+  const shareCartoon = useCallback(
+    async (target: Cartoon) => {
+      setBusy(true)
+      setBusyNote('Making cartoon picture…')
+      try {
+        const { exportCartoonStrip } = await import('./components/cartoonExport')
+        const blob = await exportCartoonStrip(target, characters, props, backdrops, moves, author)
+        const title = target.title.trim() || 'My cartoon'
+        const slug = slugify(title)
+        await shareOrDownload(blob, `${slug}.png`, title)
+        notify('Ready to share')
+      } catch {
+        notify("Couldn't share the cartoon. Try again?")
+      } finally {
+        setBusy(false)
+        setBusyNote('')
+      }
+    },
+    [author, backdrops, characters, moves, notify, props],
+  )
+
+  const addDrawnCharacter = useCallback(
+    async (blob: Blob): Promise<Character> => {
+      const now = Date.now()
+      const created: Character = {
+        id: crypto.randomUUID(),
+        name: pickName(characters.map((c) => c.name)),
+        sprite: blob,
+        rig: null,
+        pose: null,
+        age: '',
+        powers: '',
+        fear: '',
+        notes: '',
+        createdAt: now,
+        updatedAt: now,
+      }
+      await saveCharacter(created)
+      setCharacters((prev) => [...prev, created])
+      // No automatic 66 MB pose-model download on a shared phone. The instant
+      // silhouette rig still runs; the big helper is opt-in in the animator.
+      return created
+    },
+    [characters],
+  )
+
+  const addDrawnProp = useCallback(async (blob: Blob): Promise<Prop> => {
+    const now = Date.now()
+    const created: Prop = {
+      id: crypto.randomUUID(),
+      name: 'Thing',
+      sprite: blob,
+      createdAt: now,
+      updatedAt: now,
+    }
+    await saveProp(created)
+    setProps((prev) => [...prev, created])
+    return created
+  }, [])
+
+  const addDrawnBackdrop = useCallback(async (blob: Blob): Promise<Backdrop> => {
+    const now = Date.now()
+    const created: Backdrop = {
+      id: crypto.randomUUID(),
+      name: 'My place',
+      image: blob,
+      createdAt: now,
+      updatedAt: now,
+    }
+    await saveBackdrop(created)
+    setBackdrops((prev) => [...prev, created])
+    return created
+  }, [])
+
+  const autoCreatingCartoonRef = useRef(false)
+  useEffect(() => {
+    if (!ready || cartoons.length > 0 || autoCreatingCartoonRef.current) return
+    autoCreatingCartoonRef.current = true
+    const created = newCartoon()
+    setCartoons([created])
+    void saveCartoon(created)
+  }, [cartoons.length, ready])
+
+  const activeCartoon =
+    cartoons.length > 0
+      ? [...cartoons].sort((a, b) => b.updatedAt - a.updatedAt)[0]
+      : null
+
   const importBackup = useCallback(
     async (file: File) => {
       try {
@@ -702,9 +806,15 @@ export default function App() {
         for (const character of data.characters) await saveCharacter(character)
         // Backup v2 carries scenes; they are read as one-shot cartoons.
         for (const cartoon of data.cartoons) await saveCartoon(cartoon)
-        setProjects(data.projects)
-        setCharacters(data.characters)
-        setCartoons(data.cartoons)
+        const mergedProjects = mergeById(projectsRef.current, data.projects)
+        const mergedCharacters = mergeById(charactersRef.current, data.characters)
+        const mergedCartoons = mergeById(cartoonsRef.current, data.cartoons)
+        projectsRef.current = mergedProjects
+        charactersRef.current = mergedCharacters
+        cartoonsRef.current = mergedCartoons
+        setProjects(mergedProjects)
+        setCharacters(mergedCharacters)
+        setCartoons(mergedCartoons)
         if (data.author) {
           setAuthor(data.author)
           try {
@@ -720,6 +830,18 @@ export default function App() {
     },
     [notify],
   )
+
+  /** Names a drawing on the spot, so a new character is not stuck with the deck name. */
+  const renameCharacter = useCallback(async (id: string, name: string) => {
+    const current = charactersRef.current.find((item) => item.id === id)
+    const clean = name.trim()
+    if (!current || !clean) return
+    const next = { ...current, name: clean, updatedAt: Date.now() }
+    const updated = charactersRef.current.map((item) => (item.id === id ? next : item))
+    charactersRef.current = updated
+    setCharacters(updated)
+    await saveCharacter(next)
+  }, [])
 
   const changeAuthor = useCallback((value: string) => {
     setAuthor(value)
@@ -759,7 +881,9 @@ export default function App() {
       ? 'animate'
       : route.startsWith('#/cartoons') || route.startsWith('#/cartoon/')
         ? 'cartoons'
-        : 'stories'
+        : route.startsWith('#/shelf')
+          ? 'shelf'
+          : 'studio'
   const editingCharacter =
     sheet?.kind === 'character' ? characters.find((item) => item.id === sheet.id) ?? null : null
 
@@ -781,7 +905,17 @@ export default function App() {
     return <Reader project={reading} characters={characters} author={author} />
   }
   if (watching) {
-    return <Watch cartoon={watching} characters={characters} moves={moves} />
+    return (
+      <Watch
+        cartoon={watching}
+        characters={characters}
+        props={props}
+        backdrops={backdrops}
+        moves={moves}
+        onShare={() => void shareCartoon(watching)}
+        sharing={busy}
+      />
+    )
   }
 
   return (
@@ -891,7 +1025,7 @@ export default function App() {
             onPlay={(id) => navigate(`#/watch/${id}`)}
             onDelete={removeCartoon}
           />
-        ) : (
+        ) : view === 'shelf' ? (
           <Shelf
             projects={projects}
             cartoons={cartoons}
@@ -914,6 +1048,37 @@ export default function App() {
             onPlayCartoon={(id) => navigate(`#/watch/${id}`)}
             onOpenThings={() => navigate('#/things')}
           />
+        ) : activeCartoon ? (
+          <Studio
+            key={activeCartoon.id}
+            cartoon={activeCartoon}
+            characters={characters}
+            props={props}
+            backdrops={backdrops}
+            moves={moves}
+            busy={busy}
+            canUndo={(history.current.get(activeCartoon.id)?.past.length ?? 0) > 0}
+            onUndo={() => undoCartoon(activeCartoon.id)}
+            onChange={(next) => {
+              pushHistory(activeCartoon)
+              updateCartoon(next)
+            }}
+            onCheckpoint={() => checkpointCartoon(activeCartoon.id)}
+            onPlay={() => navigate(`#/watch/${activeCartoon.id}`)}
+            onShare={() => void shareCartoon(activeCartoon)}
+            onNewCartoon={() => {
+              const created = newCartoon()
+              setCartoons((prev) => [created, ...prev])
+              void saveCartoon(created)
+            }}
+            onCreateCharacter={addDrawnCharacter}
+            onCreateProp={addDrawnProp}
+            onCreateBackdrop={addDrawnBackdrop}
+            onKeepScene={(scene) => void keepScene(scene)}
+            onRenameCharacter={(id, name) => void renameCharacter(id, name)}
+          />
+        ) : (
+          <div className="boot">Opening the studio…</div>
         )}
       </main>
 
