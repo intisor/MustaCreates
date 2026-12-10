@@ -96,9 +96,10 @@ export async function makeZip(entries: ZipEntry[]): Promise<Blob> {
     offset += 30 + name.length + data.length
   }
 
-  const directory = writer(
-    prepared.reduce((total, item) => total + 46 + item.name.length, 0) + 22,
-  )
+  // The size written in the end record is the directory only. Adding the 22 bytes of
+  // the end record itself made strict readers (Python, Explorer) reject the file.
+  const directorySize = prepared.reduce((total, item) => total + 46 + item.name.length, 0)
+  const directory = writer(directorySize + 22)
   const start = offset
   for (const item of prepared) {
     directory.u32(0x02014b50) // central directory header
@@ -127,7 +128,7 @@ export async function makeZip(entries: ZipEntry[]): Promise<Blob> {
   directory.u16(0)
   directory.u16(count)
   directory.u16(count)
-  directory.u32(directory.bytes.length)
+  directory.u32(directorySize)
   directory.u32(start)
   directory.u16(0)
 

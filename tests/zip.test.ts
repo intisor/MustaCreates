@@ -92,6 +92,21 @@ describe('makeZip', () => {
     expect(new TextDecoder().decode(bytes)).toContain('página-1.png')
   })
 
+  it('reports a central directory size that ends at the end record', async () => {
+    // Strict readers (Python zipfile, Windows Explorer) trust this number. Counting
+    // the 22-byte end record in it made them reject the whole archive.
+    const zip = await makeZip([
+      { name: '01-cover.png', data: new Blob([encoder.encode('a')]) },
+      { name: '02-page-1.png', data: new Blob([encoder.encode('bb')]) },
+    ])
+    const { view, bytes } = await readZip(zip)
+    const end = bytes.length - 22
+    const size = view.getUint32(end + 12, true)
+    const offset = view.getUint32(end + 16, true)
+    expect(offset + size).toBe(end)
+    expect(view.getUint32(offset, true)).toBe(0x02014b50)
+  })
+
   it('handles no entries', async () => {
     const zip = await makeZip([])
     const { view, bytes } = await readZip(zip)
