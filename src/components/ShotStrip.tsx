@@ -201,14 +201,14 @@ function ShotThumb({
         type="button"
         className="shot-pick"
         onClick={onPick}
-        aria-label={`Scene ${index + 1}: ${shotName(shot.name)}`}
+        aria-label={`Scene ${index + 1}: ${shotName(shot.name, index)}`}
       >
         <canvas ref={canvasRef} width={THUMB} height={THUMB} aria-hidden="true" />
         <span className="shot-number">{index + 1}</span>
         {line?.text.trim() && <span className="shot-said" aria-hidden="true">💬</span>}
         <span className="shot-seconds">{(shotDuration(shot) / 1000).toFixed(1)}s</span>
       </button>
-      <span className="shot-name">{shotName(shot.name)}</span>
+      <span className="shot-name">{shotName(shot.name, index)}</span>
       {shot.actors.length > 0 && (
         <span className="shot-cast" aria-hidden="true">
           {shot.actors.slice(0, 5).map((actor) => {

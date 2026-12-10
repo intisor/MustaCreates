@@ -63,8 +63,9 @@ export default function Reader({ project, characters, author }: Props) {
         <button className="icon-btn" onClick={() => navigate('#/stories')} aria-label="Close the story">
           {'\u2715'}
         </button>
+        {/* A number alone sits on the cover as "1 / 5". Name the ends instead. */}
         <span className="reader-progress">
-          {index + 1} / {total}
+          {index === 0 ? 'Cover' : index === total - 1 ? 'The end' : `${index} / ${pages.length}`}
         </span>
         <button
           className="icon-btn"

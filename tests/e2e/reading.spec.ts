@@ -31,12 +31,12 @@ test('a story can be read, page by page, without opening the editor', async ({ p
   const reader = page.locator('.reader')
   await expect(reader).toBeVisible()
   await expect(reader.getByRole('heading', { name: 'Zara and the Moon' })).toBeVisible()
-  await expect(reader.locator('.reader-progress')).toHaveText('1 / 4')
+  await expect(reader.locator('.reader-progress')).toHaveText('Cover')
 
   // Tap the page to turn it.
   await reader.locator('.reader-page').click()
   await expect(reader.locator('.reader-words')).toHaveText('Zara climbed the hill.')
-  await expect(reader.locator('.reader-progress')).toHaveText('2 / 4')
+  await expect(reader.locator('.reader-progress')).toHaveText('1 / 2')
 
   await reader.locator('.reader-page').click()
   await expect(reader.locator('.reader-words')).toHaveText('The moon waved back.')
@@ -48,7 +48,7 @@ test('a story can be read, page by page, without opening the editor', async ({ p
 
   // Read it again goes right back to the cover.
   await reader.getByRole('button', { name: 'Read it again' }).click()
-  await expect(reader.locator('.reader-progress')).toHaveText('1 / 4')
+  await expect(reader.locator('.reader-progress')).toHaveText('Cover')
 })
 
 test('the reader turns pages with the arrow keys and closes on Escape', async ({ page }) => {
@@ -61,9 +61,9 @@ test('the reader turns pages with the arrow keys and closes on Escape', async ({
   // press before that and the key lands on the shelf, which ignores it.
   await expect(reader).toBeVisible()
   await page.keyboard.press('ArrowRight')
-  await expect(reader.locator('.reader-progress')).toHaveText('2 / 4')
+  await expect(reader.locator('.reader-progress')).toHaveText('1 / 2')
   await page.keyboard.press('ArrowLeft')
-  await expect(reader.locator('.reader-progress')).toHaveText('1 / 4')
+  await expect(reader.locator('.reader-progress')).toHaveText('Cover')
 
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/#\/stories$/)
