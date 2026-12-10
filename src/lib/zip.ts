@@ -33,6 +33,10 @@ function writer(size: number) {
   let at = 0
   return {
     bytes,
+    /** Bytes written so far — the buffer is allocated with room to spare. */
+    get length() {
+      return at
+    },
     u16(value: number) {
       view.setUint16(at, value, true)
       at += 2
@@ -46,7 +50,7 @@ function writer(size: number) {
       at += chunk.length
     },
     done() {
-      return bytes
+      return bytes.subarray(0, at)
     },
   }
 }
@@ -96,6 +100,8 @@ export async function makeZip(entries: ZipEntry[]): Promise<Blob> {
     offset += 30 + name.length + data.length
   }
 
+  // Room for the entries plus the 22-byte end record. The size field written into
+  // that record counts the entries only.
   const directory = writer(
     prepared.reduce((total, item) => total + 46 + item.name.length, 0) + 22,
   )
@@ -121,13 +127,17 @@ export async function makeZip(entries: ZipEntry[]): Promise<Blob> {
     directory.raw(item.name)
   }
 
+  // Measured before the end record writes itself: strict readers (Python zipfile,
+  // Windows Explorer) add these 22 bytes themselves and reject the archive if the
+  // size already includes them.
+  const size = directory.length
   const count = prepared.length
   directory.u32(0x06054b50) // end of central directory
   directory.u16(0)
   directory.u16(0)
   directory.u16(count)
   directory.u16(count)
-  directory.u32(directory.bytes.length)
+  directory.u32(size)
   directory.u32(start)
   directory.u16(0)
 
