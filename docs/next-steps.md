@@ -6,13 +6,15 @@ from the original plan.
 | Status | Item | Where |
 | --- | --- | --- |
 | **Done** | Git history and GitHub remote | `intisor/MustaCreates` |
-| **Open — biggest** | Sharing a finished cartoon | no export code exists |
+| **Done** | Sharing a finished cartoon | cartoon strip PNG in `Watch` |
+| **Done** | Watched a 10-year-old make a story | `docs/ethnography/` |
 | **Fixed** | Delete a cartoon from the gallery | card `⋯` → Delete → Undo |
 | **Fixed** | Back-row heads overlap front-row heads | wider rows + per-row shrink |
 | **Fixed** | Dropping near the top cuts off her head | `clampDropSpot` is scale-aware |
 | **Fixed** | E2E suite has never run | Chromium; 41/41 pass |
 | **Open** | No public URL | GitHub Pages returns 404 |
-| **Open — small** | Service worker cache name is stale | `public/sw.js` |
+| **Fixed** | Service worker cache name was stale | `mustacreates-v3` |
+| **Open — small** | Restoring a backup empties the shelf until reload | `App.importBackup` replaces state |
 | **Fixed today** | `docs/architecture.md` described v2 storage and `Scene` | rewritten |
 | **Deferred** | Props, transitions, voice-over, 9:16, persisted undo | see the end |
 
@@ -99,6 +101,20 @@ network-first and assets cache-first, so a new hashed bundle is fetched — but 
 the cache to v2 so the old entries are dropped on activate rather than lingering.
 
 ---
+
+## From the ten-year-old session
+
+`docs/ethnography/README.md` has the full notes. The fixes it produced are listed
+at the top of that file. What is left from it:
+
+- **Starter packs.** Princess, unicorn, flower garden, space: three drawings, a
+  place and a first line, one tap from the studio. The biggest win for a child.
+- **Import merge.** Restoring a backup should add to the shelf, not replace the
+  list until the next load.
+- **A talk-together mode.** Phrase balloons while the stage is still visible was
+  fixed by moving the words box; the next step is reading them aloud per shot.
+- **A first-run path.** The studio already opens on a blank stage with drawing
+  tools; add one line of text that says so.
 
 ## Deliberately deferred
 

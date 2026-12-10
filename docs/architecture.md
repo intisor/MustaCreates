@@ -25,9 +25,12 @@ new writes a `Scene`.
 
 ## Storage
 
-- IndexedDB database `mustacreates`, **version 3**, four object stores: `projects`,
-  `characters`, `cartoons`, and the legacy `scenes`, all keyed by `id`.
-- Version 2 added `scenes`; version 3 adds `cartoons`. On upgrade, every v2 scene is
+- IndexedDB database `mustacreates`, **version 5**, eight object stores: `projects`,
+  `characters`, `cartoons`, `props`, `backdrops`, `moves`, `savedScenes`, and the
+  legacy `scenes`, all keyed by `id`.
+- Version 2 added `scenes`; version 3 adds `cartoons`; version 4 adds `props` and
+  `backdrops`; version 5 adds `moves` and `savedScenes`. Stores are only ever added.
+  On upgrade, every v2 scene is
   copied into `cartoons` **inside the upgrade transaction**, keeping its id so a
   repeated run cannot duplicate. The `scenes` store is deliberately left in place
   and never dropped: throwing away her work during an upgrade is the one thing a

@@ -6,8 +6,9 @@ before making changes.
 ## Project
 
 MustaCreates is a pocket story and cartoon studio PWA for one user. Offline
-first, runs on a shared Android phone. No backend, no accounts, no AI at
-runtime. Only `pdf-lib` ships at runtime besides React.
+first, runs on a shared Android phone. No backend, no accounts. The only model is
+an **opt-in** pose helper (66 MB) that must never download on its own — see
+"The pose helper" below. React and the lazy export chunks are the runtime.
 
 ## Commands
 
@@ -25,11 +26,13 @@ also run the affected e2e spec. `npm run verify` is the full gate.
 
 ## Structure
 
-- `src/App.tsx` — hash routing (`#/`, `#/cast`, `#/story/:id`, `#/read/:id`,
-  `#/animate`, `#/animate/:id`, `#/cartoons`, `#/cartoon/:id`), global state,
-  autosave, backup import.
-- `src/db.ts` — IndexedDB **v3**, four stores: `projects`, `characters`,
-  `cartoons`, and the legacy `scenes` (kept and migrated, never dropped).
+- `src/App.tsx` — hash routing (`#/` studio, `#/shelf`, `#/things`, `#/story/:id`,
+  `#/read/:id`, `#/animate/:id`, `#/cartoons`, `#/cartoon/:id`, `#/watch/:id`),
+  global state, autosave, backup import. **`/` is the cartoon studio**, not a tab bar
+  and not the shelf; story links live at `#/shelf`.
+- `src/db.ts` — IndexedDB **v5**, eight stores: `projects`, `characters`, `cartoons`,
+  `props`, `backdrops`, `moves`, `savedScenes`, plus the legacy `scenes` (kept and
+  migrated, never dropped).
 - `src/types.ts` — `Character`, `StoryPage`, `Project`. `Character.rig` and
   `Character.pose` are optional and may be `null`.
 - `src/lib/cartoon.ts` — the cartoon model: a cartoon is a list of shots, each
@@ -44,8 +47,10 @@ also run the affected e2e spec. `npm run verify` is the full gate.
   pose saving and cartoon actors), `cartoonRender.ts` (the one shot renderer used
   by the editor, filmstrip, gallery and player), `actorAssets.ts` (per-character
   layouts) and `pagePicture.ts` (renders story pages as shareable PNGs).
-- `src/screens/` — `Shelf`, `Cast`, `Editor`, `Reader`, `Animator`, `Cartoons`,
-  `CartoonEditor`.
+- `src/screens/` — `Studio` (the draw-on-the-stage home), `Shelf`, `Editor`,
+  `Reader`, `Animator`, `Cartoons`, `CartoonEditor`, `Watch`, `World`.
+- `docs/ethnography/` — a watched first-run session with the fixes it produced.
+  Read it before changing touch sizes, the words box, naming or the pose helper.
 - `src/hooks/` — `useDictation` (optional Web Speech dictation), `useNarration`
   ("Read to me" in the reader, via the phone's own `speechSynthesis`).
 - `src/lib/` — pure helpers. Keep canvas/DOM out of here so they stay testable
@@ -144,8 +149,21 @@ Crowd placement is geometric, so change it with numbers, not by eye:
 - Motion poses loop exactly: `poseAt(name, 0) === poseAt(name, cycle)`.
 - Scene positions and sizes are fractions of the stage (0..1); every drag is
   clamped. A scene stores no images, only ids and numbers.
-- IndexedDB is version 3 (adds `cartoons`); backups are version 3 and must still
-  read version 1 and 2 files.
+- IndexedDB is **version 5** (v4 added `props`/`backdrops`, v5 `moves`/`savedScenes`);
+  backups are version 3 and must still read version 1 and 2 files.
+- A drawing gets her name on the spot (`name-prompt` in `Studio.tsx`). Never drop the
+  prompt and leave the deck name as the only way to name her.
+- The words box comes **before** the action buttons in the studio column, in the
+  markup itself (no CSS `order`), so the stage is still on screen while she types and
+  the tab order matches the eye. Do not move it back under the rail.
+- Tapping a cast chip uses `nextSpot()` (no position), never a fixed `(0.5, 0.88)`.
+  Two taps must not stack two characters on one spot.
+- The pose model never loads by itself. It is one button in the animator, labelled
+  with its size; the instant `fitRig` is the default.
+- `makeZip`'s end record writes the size of the central directory **without** its own
+  22 bytes. Strict readers (Python `zipfile`, Explorer) must open the archive; the
+  unit test checks `offset + size === endOfCentralDirectory`.
+- Every button a child taps repeatedly is at least 44 × 44 px.
 - Every `kind: 'whole'` motion must return `angles: {}`. That is what lets a
   cape, crown or puddle animate without a skeleton.
 - `fitRig` must return `null` for anything that is not a body (wider than tall,
@@ -228,9 +246,16 @@ fallback: MediaRecorder H.264 capture is unreliable on mid-range Android.
 
 ## Performance
 
-Target is a shared Android phone. Keep the main bundle small (pdf-lib is lazy
-loaded). The animation stage is a 640 px canvas with a 9x11 skinning grid
-(216 triangles); do not raise the grid density without profiling.
+Target is a shared Android phone. Keep the main bundle small (pdf-lib and the
+cartoon export are lazy loaded). The animation stage is a 640 px canvas with a
+9x11 skinning grid (216 triangles); do not raise the grid density without
+profiling.
+
+The pose helper is 66 MB of model plus 30 MB of WASM. It used to start by itself
+after every drawing, which cost a child 96 MB of mobile data and a long stall with
+no explanation. It is now behind "Find her joints" in the animator, and the model
+is not precached. If you touch it, measure a cold load on a throttled connection
+first.
 
 ## Data model notes
 
