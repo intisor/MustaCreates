@@ -90,8 +90,10 @@ export default function Editor({
         </button>
       </div>
 
-      <input
+      {/* A long title wraps onto a second line instead of hiding its end. */}
+      <AutoTextarea
         className="title-input"
+        rows={1}
         value={project.title}
         placeholder="Name your story"
         aria-label="Story title"

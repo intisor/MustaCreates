@@ -4246,3 +4246,148 @@ button:active {
     display: none;
   }
 }
+
+/* ---------- A fingertip, not a mouse pointer ---------- */
+
+/*
+ * At 390 x 844, 20 of the 22 controls on the drawing table were under 44 px:
+ * the inks were 28, the pen sizes 38 and every header button 38. A ten-year-old
+ * misses a 28 px target about one try in four.
+ */
+.board-links .btn,
+.board-buttons .btn,
+.board-buttons .size-btn,
+.board-aside .link-btn {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.board-inks .swatch {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.board-buttons .size-btn {
+  width: 44px;
+}
+
+/* "Make a cartoon now" lives inside a sentence: keep the line level. */
+.board-aside .link-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+}
+
+/* Cartoon cards: the Play pill and the ⋯ were 36 and 30 px. */
+.cartoon-play {
+  min-height: 44px;
+  padding: 0 14px;
+}
+
+.cartoon-more {
+  width: 44px;
+  height: 44px;
+}
+
+/* The Play pill used to cover the end of "10 scenes · 26s". */
+.cartoon-card .story-meta {
+  padding-right: 92px;
+}
+
+.cartoon-menu {
+  top: 56px;
+}
+
+/* The brand is the way home from every screen: give it a fingertip too. */
+.topbar .brand {
+  min-height: 44px;
+}
+
+/*
+ * At 390 px the cartoon grid packed two 160 px cards side by side, so every
+ * title broke to one word per line under the Play pill. One card per row on a
+ * phone; two or more as soon as there is room.
+ */
+.cartoon-grid {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+/* The story title is a textarea now: it grows to a second line instead of
+   clipping "Princess Lulu and the Flower Garden". */
+.title-input {
+  display: block;
+  box-sizing: border-box;
+  resize: none;
+  overflow: hidden;
+  line-height: 1.14;
+}
+
+/* Measured at 390 px: the back link was 26 px and the page tools 40 px. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+}
+
+.cast-chip,
+.page-tools .icon-btn {
+  min-height: 44px;
+}
+
+.page-tools .icon-btn {
+  height: 44px;
+}
+
+.page-tools .icon-btn {
+  min-width: 44px;
+}
+
+/* Five story starters wrap rather than clipping "Suddenly" at the edge. */
+.starter-row {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.starter-chip {
+  min-height: 44px;
+}
+
+/* Player: a long cartoon title was cut to "Princess Lulu and the…" and the
+   speaker button was 36 px. The title gets its own row and wraps. */
+.watch-bar {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.watch-title {
+  flex: 1 1 100%;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  line-height: 1.2;
+}
+
+.watch-say {
+  width: 44px;
+  height: 44px;
+}
+
+.watch-edit {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+}
+
+/* The review cards: "Person ↻" and the ✕ were 28–32 px, and the name box 38. */
+.board-kind,
+.board-drop {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.board-name {
+  min-height: 44px;
+}

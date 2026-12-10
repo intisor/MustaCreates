@@ -136,6 +136,8 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
       )}
 
       <div className="watch-bar">
+        {/* First for the eye, the tab key and the screen reader. */}
+        <span className="watch-title">{cartoon.title.trim() || 'My cartoon'}</span>
         <button
           className="watch-back"
           onClick={() => navigate('#/cartoons')}
@@ -143,7 +145,6 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
         >
           ✕
         </button>
-        <span className="watch-title">{cartoon.title.trim() || 'My cartoon'}</span>
         {narration.supported && (
           <button
             type="button"
