@@ -735,7 +735,9 @@ export function addShot(
   id = crypto.randomUUID(),
 ): { cartoon: Cartoon; index: number } {
   const index = Math.min(cartoon.shots.length, Math.max(0, afterIndex + 1))
-  const shot = { ...newShot(), id, name: `Scene ${cartoon.shots.length + 1}`, background }
+  // Named for the slot it lands in, so inserting in the middle never leaves a
+  // "Scene 12" in a ten-scene cartoon.
+  const shot = { ...newShot(), id, name: `Scene ${index + 1}`, background }
   const shots = [...cartoon.shots]
   shots.splice(index, 0, shot)
   return { cartoon: { ...cartoon, shots, updatedAt: Date.now() }, index }
@@ -893,9 +895,12 @@ export function suggestedCartoonTitle(cartoon: Cartoon, names: string[]): string
  * A plain name for a scene, so a ten-year-old reads "Dance party" rather than
  * "Shot 3". The number still appears on the card: it is how she counts.
  */
-export function shotName(name: string | null | undefined): string {
+export function shotName(name: string | null | undefined, index = -1): string {
   const typed = (name ?? '').trim()
-  return typed || 'New scene'
+  if (typed) return typed
+  // With its place in the sequence, an unnamed scene reads "Scene 1" beside
+  // "Scene 2", never "New scene" — a blank card, not a name.
+  return index >= 0 ? `Scene ${index + 1}` : 'New scene'
 }
 
 /** The drawing that best previews a cartoon: shot one, front-most actor. */

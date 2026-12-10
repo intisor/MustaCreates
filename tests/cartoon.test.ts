@@ -452,6 +452,9 @@ describe('scene names', () => {
   it('falls back for old records with no name', () => {
     expect(shotName(undefined)).toBe('New scene')
     expect(shotName('   ')).toBe('New scene')
+    // In the strip an unnamed scene takes its number, so no card reads "New scene".
+    expect(shotName(undefined, 0)).toBe('Scene 1')
+    expect(shotName('  ', 4)).toBe('Scene 5')
     expect(shotName(' The chase ')).toBe('The chase')
   })
 
