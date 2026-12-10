@@ -28,6 +28,8 @@ export default function Animator({ characters, selectedId, onSelect, onRig, onPo
   const [fitting, setFitting] = useState(false)
   const [savingPose, setSavingPose] = useState(false)
   const [note, setNote] = useState('')
+  // The pose helper is 66 MB: it only ever loads when she asks for it.
+  const [aiBusy, setAiBusy] = useState(false)
   const layoutRef = useRef<Layout | null>(null)
   const clockRef = useRef(0)
   const characterId = character?.id ?? null
@@ -118,6 +120,35 @@ export default function Animator({ characters, selectedId, onSelect, onRig, onPo
       setNote("Couldn't fit bones. Try again?")
     } finally {
       setFitting(false)
+    }
+  }
+
+  /**
+   * The optional joint helper, on demand.
+   *
+   * It used to run by itself the moment a character was drawn: 66 MB of model plus
+   * 30 MB of WASM, unannounced, on a shared phone. Now it is one clearly labelled
+   * button, and the instant silhouette fit stays the default.
+   */
+  const findJoints = async () => {
+    if (!character.sprite) return
+    setAiBusy(true)
+    setNote('Getting the joint helper… it is 66 MB and downloads once. Wi-Fi is best.')
+    try {
+      const { detectRigWithAi } = await import('../components/poseAi')
+      const fitted = await detectRigWithAi(character.sprite)
+      if (!fitted) {
+        setNote('The helper could not find her joints. You can still drag the bones into place.')
+        return
+      }
+      setHasBones(true)
+      commitRig(fitted, true)
+      setMotion('idle')
+      setNote('Joints found. Drag any dot if one landed in the wrong place.')
+    } catch {
+      setNote('The helper did not load. Try again later, or drag the bones by hand.')
+    } finally {
+      setAiBusy(false)
     }
   }
 
@@ -249,6 +280,16 @@ export default function Animator({ characters, selectedId, onSelect, onRig, onPo
             >
               {fitting ? 'Looking at the drawing…' : '🦴 Try fitting bones anyway'}
             </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => void findJoints()}
+              disabled={aiBusy || !character.sprite}
+            >
+              {aiBusy ? 'Looking for joints…' : '🔎 Find her joints (66 MB, once)'}
+            </button>
+            <p className="hint">
+              The joint helper is a big download. Drawings already bob and spin without it.
+            </p>
           </div>
         )}
       </div>

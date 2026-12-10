@@ -217,14 +217,15 @@ export function fitRig(mask: Mask): Rig | null {
   })
 
   const head = bandOf(silhouette, 0.04, 0.2) ?? bandOf(silhouette, 0, 0.3)
+  const crown = bandOf(silhouette, 0.02, 0.08) ?? head
   const shoulders = bandOf(silhouette, 0.22, 0.36)
   const hips = bandOf(silhouette, 0.48, 0.6)
   const knees = bandOf(silhouette, 0.66, 0.78)
   const feet = bandOf(silhouette, 0.9, 1)
-  if (!head || !shoulders || !hips) return null
+  if (!head || !crown || !shoulders || !hips) return null
 
   const centreX = (shoulders.left + shoulders.right) / 2
-  const headWidth = bandWidth(head)
+  const headWidth = bandWidth(crown)
   const shoulderWidth = bandWidth(shoulders)
   // A real figure has a narrow head and a much wider chest. A three-stripe
   // doodle has the same width all the way down, so it gets no skeleton.
@@ -242,21 +243,73 @@ export function fitRig(mask: Mask): Rig | null {
   const kneeY = silhouette.top + boxHeight * 0.73
   const footY = silhouette.top + boxHeight * 0.97
 
+  const shoulderLX = centreX - shoulderSpan / 2
+  const shoulderRX = centreX + shoulderSpan / 2
+  const hipLX = centreX - kneeSpan / 2
+  const hipRX = centreX + kneeSpan / 2
+
+  // Trace actual limb tips in each quadrant so raised arms or wide stances bend naturally.
+  const armTipL = extremityInBox(
+    mask,
+    silhouette.left,
+    centreX - shoulderSpan * 0.2,
+    silhouette.top + boxHeight * 0.12,
+    hipsY,
+    shoulderLX,
+    chestY,
+    shoulderSpan * 0.25,
+  )
+  const armTipR = extremityInBox(
+    mask,
+    centreX + shoulderSpan * 0.2,
+    silhouette.right,
+    silhouette.top + boxHeight * 0.12,
+    hipsY,
+    shoulderRX,
+    chestY,
+    shoulderSpan * 0.25,
+  )
+  const legTipL = extremityInBox(
+    mask,
+    silhouette.left,
+    centreX - 1,
+    hipsY + boxHeight * 0.15,
+    silhouette.bottom,
+    hipLX,
+    hipsY,
+    boxHeight * 0.18,
+  )
+  const legTipR = extremityInBox(
+    mask,
+    centreX + 1,
+    silhouette.right,
+    hipsY + boxHeight * 0.15,
+    silhouette.bottom,
+    hipRX,
+    hipsY,
+    boxHeight * 0.18,
+  )
+
+  const handLPx = armTipL ?? { x: centreX - shoulderSpan * 0.7, y: hipsY + (kneeY - hipsY) * 0.15 }
+  const handRPx = armTipR ?? { x: centreX + shoulderSpan * 0.7, y: hipsY + (kneeY - hipsY) * 0.15 }
+  const footLPx = legTipL ?? { x: centreX - footSpan / 2, y: footY }
+  const footRPx = legTipR ?? { x: centreX + footSpan / 2, y: footY }
+
   const rig = {
     head: toUnit(centreX, headY),
     neck: toUnit(centreX, neckY),
     chest: toUnit(centreX, chestY),
     hips: toUnit(centreX, hipsY),
-    shoulderL: toUnit(centreX - shoulderSpan / 2, chestY),
-    shoulderR: toUnit(centreX + shoulderSpan / 2, chestY),
-    elbowL: toUnit(centreX - shoulderSpan * 0.62, chestY + (hipsY - chestY) * 0.75),
-    elbowR: toUnit(centreX + shoulderSpan * 0.62, chestY + (hipsY - chestY) * 0.75),
-    handL: toUnit(centreX - shoulderSpan * 0.7, hipsY + (kneeY - hipsY) * 0.15),
-    handR: toUnit(centreX + shoulderSpan * 0.7, hipsY + (kneeY - hipsY) * 0.15),
-    kneeL: toUnit(centreX - kneeSpan / 2, kneeY),
-    kneeR: toUnit(centreX + kneeSpan / 2, kneeY),
-    footL: toUnit(centreX - footSpan / 2, footY),
-    footR: toUnit(centreX + footSpan / 2, footY),
+    shoulderL: toUnit(shoulderLX, chestY),
+    shoulderR: toUnit(shoulderRX, chestY),
+    elbowL: toUnit((shoulderLX + handLPx.x) / 2, (chestY + handLPx.y) / 2),
+    elbowR: toUnit((shoulderRX + handRPx.x) / 2, (chestY + handRPx.y) / 2),
+    handL: toUnit(handLPx.x, handLPx.y),
+    handR: toUnit(handRPx.x, handRPx.y),
+    kneeL: toUnit((centreX - kneeSpan / 2 + footLPx.x) / 2, (hipsY + footLPx.y) / 2),
+    kneeR: toUnit((centreX + kneeSpan / 2 + footRPx.x) / 2, (hipsY + footRPx.y) / 2),
+    footL: toUnit(footLPx.x, footLPx.y),
+    footR: toUnit(footRPx.x, footRPx.y),
   } satisfies Rig
 
   // Clamp into unit space: a sticker can have ink right on its edge.
@@ -267,23 +320,181 @@ export function fitRig(mask: Mask): Rig | null {
   return readRig(rig)
 }
 
+function extremityInBox(
+  mask: Mask,
+  xMin: number,
+  xMax: number,
+  yMin: number,
+  yMax: number,
+  originX: number,
+  originY: number,
+  minDistance: number,
+  minAlpha = 24,
+): Point | null {
+  const startX = Math.max(0, Math.floor(xMin))
+  const endX = Math.min(mask.width - 1, Math.ceil(xMax))
+  const startY = Math.max(0, Math.floor(yMin))
+  const endY = Math.min(mask.height - 1, Math.ceil(yMax))
+  if (endX < startX || endY < startY) return null
+
+  let bestX = -1
+  let bestY = -1
+  let bestDist2 = minDistance * minDistance
+  for (let y = startY; y <= endY; y += 1) {
+    for (let x = startX; x <= endX; x += 1) {
+      if (mask.data[(y * mask.width + x) * 4 + 3] <= minAlpha) continue
+      const dx = x - originX
+      const dy = y - originY
+      const d2 = dx * dx + dy * dy
+      if (d2 > bestDist2) {
+        bestDist2 = d2
+        bestX = x
+        bestY = y
+      }
+    }
+  }
+  return bestX >= 0 ? { x: bestX, y: bestY } : null
+}
+
+export type PoseKeypoint = {
+  x: number
+  y: number
+  score?: number
+}
+
+/**
+ * Decodes `[1, numJoints, mapH, mapW]` TopDownHeatmap output (used by Meta's
+ * Animated Drawings MMPose HRNet model) into normalized `0..1` keypoints.
+ */
+export function decodePoseHeatmaps(
+  data: ArrayLike<number>,
+  numJoints: number,
+  mapH: number,
+  mapW: number,
+): PoseKeypoint[] {
+  const keypoints: PoseKeypoint[] = []
+  const plane = mapH * mapW
+  for (let j = 0; j < numJoints; j += 1) {
+    const offset = j * plane
+    let bestIdx = 0
+    let bestVal = -Infinity
+    for (let i = 0; i < plane; i += 1) {
+      const v = data[offset + i]
+      if (v > bestVal) {
+        bestVal = v
+        bestIdx = i
+      }
+    }
+    const y = Math.floor(bestIdx / mapW)
+    const x = bestIdx - y * mapW
+    keypoints.push({
+      x: (x + 0.5) / mapW,
+      y: (y + 0.5) / mapH,
+      score: bestVal,
+    })
+  }
+  return keypoints
+}
+
+/**
+ * Maps 17-point COCO / Meta Animated Drawings keypoints (in 0..1 of a padded
+ * canvas) into our 14-joint `Rig` in sprite unit space (0..1 of `bounds`).
+ */
+export function cocoKeypointsToRig(
+  keypoints: PoseKeypoint[],
+  bounds: { left: number; top: number; right: number; bottom: number },
+): Rig | null {
+  if (keypoints.length < 17) return null
+  const bw = bounds.right - bounds.left
+  const bh = bounds.bottom - bounds.top
+  if (bw <= 0.01 || bh <= 0.01) return null
+
+  const clamp = (v: number) => Math.min(0.98, Math.max(0.02, v))
+  const toSprite = (pt: PoseKeypoint): Point => ({
+    x: clamp((pt.x - bounds.left) / bw),
+    y: clamp((pt.y - bounds.top) / bh),
+  })
+
+  const head = toSprite(keypoints[0])
+  const rawS1 = toSprite(keypoints[5])
+  const rawS2 = toSprite(keypoints[6])
+  const rawE1 = toSprite(keypoints[7])
+  const rawE2 = toSprite(keypoints[8])
+  const rawH1 = toSprite(keypoints[9])
+  const rawH2 = toSprite(keypoints[10])
+  const rawHip1 = toSprite(keypoints[11])
+  const rawHip2 = toSprite(keypoints[12])
+  const rawK1 = toSprite(keypoints[13])
+  const rawK2 = toSprite(keypoints[14])
+  const rawF1 = toSprite(keypoints[15])
+  const rawF2 = toSprite(keypoints[16])
+
+  // Pair viewer-left (L) and viewer-right (R) so facing matches DEFAULT_RIG.
+  const flipArms = rawS1.x > rawS2.x
+  const shoulderL = flipArms ? rawS2 : rawS1
+  const shoulderR = flipArms ? rawS1 : rawS2
+  const elbowL = flipArms ? rawE2 : rawE1
+  const elbowR = flipArms ? rawE1 : rawE2
+  const handL = flipArms ? rawH2 : rawH1
+  const handR = flipArms ? rawH1 : rawH2
+
+  const flipLegs = rawHip1.x > rawHip2.x
+  const kneeL = flipLegs ? rawK2 : rawK1
+  const kneeR = flipLegs ? rawK1 : rawK2
+  const footL = flipLegs ? rawF2 : rawF1
+  const footR = flipLegs ? rawF1 : rawF2
+
+  const chest: Point = {
+    x: (shoulderL.x + shoulderR.x) / 2,
+    y: (shoulderL.y + shoulderR.y) / 2,
+  }
+  const hips: Point = {
+    x: (rawHip1.x + rawHip2.x) / 2,
+    y: (rawHip1.y + rawHip2.y) / 2,
+  }
+  const neck: Point = {
+    x: chest.x * 0.55 + head.x * 0.45,
+    y: chest.y * 0.55 + head.y * 0.45,
+  }
+
+  return readRig({
+    hips,
+    chest,
+    neck,
+    head,
+    shoulderL,
+    elbowL,
+    handL,
+    shoulderR,
+    elbowR,
+    handR,
+    kneeL,
+    footL,
+    kneeR,
+    footR,
+  })
+}
+
 function bandWidth(band: { left: number; right: number }): number {
   return band.right - band.left
 }
 
-function rotateAbout(point: Point, pivot: Point, angle: number): Point {
+function rotateAbout(point: Point, pivot: Point, angle: number, aspect = 1): Point {
   const cos = Math.cos(angle)
   const sin = Math.sin(angle)
-  const x = point.x - pivot.x
+  const x = (point.x - pivot.x) * aspect
   const y = point.y - pivot.y
-  return { x: pivot.x + x * cos - y * sin, y: pivot.y + x * sin + y * cos }
+  return {
+    x: pivot.x + (x * cos - y * sin) / aspect,
+    y: pivot.y + (x * sin + y * cos),
+  }
 }
 
-function rotateSubtree(joints: Rig, root: Joint, pivot: Point, angle: number): void {
+function rotateSubtree(joints: Rig, root: Joint, pivot: Point, angle: number, aspect = 1): void {
   const stack: Joint[] = [root]
   while (stack.length > 0) {
     const joint = stack.pop() as Joint
-    joints[joint] = rotateAbout(joints[joint], pivot, angle)
+    joints[joint] = rotateAbout(joints[joint], pivot, angle, aspect)
     for (const child of CHILDREN[joint]) stack.push(child)
   }
 }
@@ -292,15 +503,19 @@ function rotateSubtree(joints: Rig, root: Joint, pivot: Point, angle: number): v
  * Forward kinematics: apply every bone angle, then squash and drift the whole
  * figure around its hips. Bones are listed parent-first, so a shoulder moves
  * with the spine before the upper arm rotates around it.
+ *
+ * `aspect = width / height` keeps limb lengths constant in pixel space when
+ * the drawing is taller or wider than a square.
  */
-export function solveRig(rig: Rig, pose: Pose): Rig {
+export function solveRig(rig: Rig, pose: Pose, aspect = 1): Rig {
+  const safeAspect = aspect > 0 && Number.isFinite(aspect) ? aspect : 1
   const joints: Rig = {} as Rig
   for (const name of JOINTS) joints[name] = { x: rig[name].x, y: rig[name].y }
 
   for (const bone of BONES) {
     const degrees = pose.angles[bone.name] ?? 0
     if (degrees === 0) continue
-    rotateSubtree(joints, bone.to, joints[bone.from], (degrees * Math.PI) / 180)
+    rotateSubtree(joints, bone.to, joints[bone.from], (degrees * Math.PI) / 180, safeAspect)
   }
 
   const hips = joints.hips
@@ -327,44 +542,103 @@ export type SkinMesh = {
   triangles: [number, number, number][]
 }
 
-function distanceToSegment(point: Vec, from: Vec, to: Vec): number {
-  const dx = to.x - from.x
+function distanceToSegment(point: Vec, from: Vec, to: Vec, aspect = 1): number {
+  const px = point.x * aspect
+  const fx = from.x * aspect
+  const tx = to.x * aspect
+  const dx = tx - fx
   const dy = to.y - from.y
   const length = dx * dx + dy * dy
   const t =
     length === 0
       ? 0
-      : Math.min(1, Math.max(0, ((point.x - from.x) * dx + (point.y - from.y) * dy) / length))
-  return Math.hypot(point.x - (from.x + dx * t), point.y - (from.y + dy * t))
+      : Math.min(1, Math.max(0, ((px - fx) * dx + (point.y - from.y) * dy) / length))
+  return Math.hypot(px - (fx + dx * t), point.y - (from.y + dy * t))
+}
+
+const BONE_GROUPS: [Bone, Bone][] = [
+  ['spine', 'neck'],
+  ['armL', 'forearmL'],
+  ['armR', 'forearmR'],
+  ['thighL', 'shinL'],
+  ['thighR', 'shinR'],
+]
+
+const LIMB_BONES = new Set<Bone>([
+  'armL',
+  'forearmL',
+  'armR',
+  'forearmR',
+  'thighL',
+  'shinL',
+  'thighR',
+  'shinR',
+])
+
+/**
+ * Keeps only extremity rotations (arms/hands and legs/feet) so the torso and
+ * head ink stays crisp and undistorted on children's drawings.
+ */
+export function limbOnlyPose(pose: Pose): Pose {
+  const angles: Partial<Record<Bone, number>> = {}
+  for (const [bone, deg] of Object.entries(pose.angles) as [Bone, number][]) {
+    if (LIMB_BONES.has(bone)) angles[bone] = deg
+  }
+  return { ...pose, angles }
 }
 
 /**
- * A grid of quads over the drawing, each vertex tied to the two nearest bones.
- * The triangles are stretched by the posed bones, so one flat drawing bends
- * around its skeleton without being cut into parts first.
+ * A grid of quads over the drawing, each vertex tied to two bones within the
+ * same body/limb group so swinging arms or legs never stretch torso ink.
  */
-export function buildMesh(rig: Rig, columns = 9, rows = 11): SkinMesh {
+export function buildMesh(rig: Rig, columns = 9, rows = 11, aspect = 1): SkinMesh {
+  const safeAspect = aspect > 0 && Number.isFinite(aspect) ? aspect : 1
   const rest: Vec[] = []
   const weights: { bone: Bone; weight: number }[][] = []
   const triangles: [number, number, number][] = []
+  const boneByName = new Map(BONES.map((b) => [b.name, b]))
 
   for (let row = 0; row <= rows; row += 1) {
     for (let column = 0; column <= columns; column += 1) {
       const point = { x: column / columns, y: row / rows }
       rest.push(point)
 
-      const ranked = BONES.map((bone) => ({
-        bone: bone.name,
-        distance: distanceToSegment(point, rig[bone.from], rig[bone.to]),
-      }))
-        .sort((a, b) => a.distance - b.distance)
-        .slice(0, 2)
+      // Pick the single closest group (body, armL, armR, legL, legR) so limbs
+      // never blend weights with the torso or opposite limb.
+      let bestGroup = BONE_GROUPS[0]
+      let bestDist = Infinity
+      let bestPair: [{ bone: Bone; distance: number }, { bone: Bone; distance: number }] = [
+        { bone: 'spine', distance: 0 },
+        { bone: 'neck', distance: 0 },
+      ]
 
-      const falloff = ranked.map((entry) => 1 / (entry.distance * entry.distance + 0.0025))
+      for (const group of BONE_GROUPS) {
+        const b0 = boneByName.get(group[0])!
+        const b1 = boneByName.get(group[1])!
+        const d0 = distanceToSegment(point, rig[b0.from], rig[b0.to], safeAspect)
+        const d1 = distanceToSegment(point, rig[b1.from], rig[b1.to], safeAspect)
+        const groupMin = Math.min(d0, d1)
+        if (groupMin < bestDist) {
+          bestDist = groupMin
+          bestGroup = group
+          bestPair =
+            d0 <= d1
+              ? [
+                  { bone: bestGroup[0], distance: d0 },
+                  { bone: bestGroup[1], distance: d1 },
+                ]
+              : [
+                  { bone: bestGroup[1], distance: d1 },
+                  { bone: bestGroup[0], distance: d0 },
+                ]
+        }
+      }
+
+      const falloff = bestPair.map((entry) => 1 / (entry.distance * entry.distance + 0.0008))
       const total = falloff[0] + falloff[1]
       weights.push([
-        { bone: ranked[0].bone, weight: falloff[0] / total },
-        { bone: ranked[1].bone, weight: falloff[1] / total },
+        { bone: bestPair[0].bone, weight: falloff[0] / total },
+        { bone: bestPair[1].bone, weight: falloff[1] / total },
       ])
     }
   }
@@ -392,7 +666,8 @@ type BoneTransform = {
  * Linear blend skinning: each bone gets the rigid move that takes its rest
  * segment onto its posed segment, and every vertex follows its two bones.
  */
-export function skinMesh(mesh: SkinMesh, rest: Rig, posed: Rig): Vec[] {
+export function skinMesh(mesh: SkinMesh, rest: Rig, posed: Rig, aspect = 1): Vec[] {
+  const safeAspect = aspect > 0 && Number.isFinite(aspect) ? aspect : 1
   const transforms = new Map<Bone, BoneTransform>()
   for (const bone of BONES) {
     const from = rest[bone.from]
@@ -400,8 +675,8 @@ export function skinMesh(mesh: SkinMesh, rest: Rig, posed: Rig): Vec[] {
     const posedFrom = posed[bone.from]
     const posedTo = posed[bone.to]
     const angle =
-      Math.atan2(posedTo.y - posedFrom.y, posedTo.x - posedFrom.x) -
-      Math.atan2(to.y - from.y, to.x - from.x)
+      Math.atan2(posedTo.y - posedFrom.y, (posedTo.x - posedFrom.x) * safeAspect) -
+      Math.atan2(to.y - from.y, (to.x - from.x) * safeAspect)
     transforms.set(bone.name, {
       cos: Math.cos(angle),
       sin: Math.sin(angle),
@@ -416,9 +691,9 @@ export function skinMesh(mesh: SkinMesh, rest: Rig, posed: Rig): Vec[] {
     for (const { bone, weight } of mesh.weights[index]) {
       const transform = transforms.get(bone)
       if (!transform) continue
-      const dx = point.x - transform.from.x
+      const dx = (point.x - transform.from.x) * safeAspect
       const dy = point.y - transform.from.y
-      x += (transform.posed.x + dx * transform.cos - dy * transform.sin) * weight
+      x += (transform.posed.x + (dx * transform.cos - dy * transform.sin) / safeAspect) * weight
       y += (transform.posed.y + dx * transform.sin + dy * transform.cos) * weight
     }
     return { x, y }

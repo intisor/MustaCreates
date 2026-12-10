@@ -4,7 +4,10 @@ import {
   DEFAULT_RIG,
   JOINTS,
   buildMesh,
+  cocoKeypointsToRig,
+  decodePoseHeatmaps,
   fitRig,
+  limbOnlyPose,
   readRig,
   restPose,
   skinMesh,
@@ -98,6 +101,37 @@ describe('posing the skeleton', () => {
     const moved = solveRig(DEFAULT_RIG, { ...restPose(), dx: 0.1, dy: -0.2 })
     expect(moved.hips.x).toBeCloseTo(DEFAULT_RIG.hips.x + 0.1, 6)
     expect(moved.hips.y).toBeCloseTo(DEFAULT_RIG.hips.y - 0.2, 6)
+  })
+
+  it('preserves pixel limb length when rotating on a tall non-square sprite', () => {
+    const aspect = 0.5 // width is half of height
+    const pose = restPose()
+    pose.angles.armL = 90
+    const solved = solveRig(DEFAULT_RIG, pose, aspect)
+    const restLen = Math.hypot(
+      (DEFAULT_RIG.elbowL.x - DEFAULT_RIG.shoulderL.x) * aspect,
+      DEFAULT_RIG.elbowL.y - DEFAULT_RIG.shoulderL.y,
+    )
+    const posedLen = Math.hypot(
+      (solved.elbowL.x - solved.shoulderL.x) * aspect,
+      solved.elbowL.y - solved.shoulderL.y,
+    )
+    expect(posedLen).toBeCloseTo(restLen, 6)
+  })
+
+  it('limbOnlyPose keeps arm/leg rotations while keeping spine, neck, and head rigid', () => {
+    const pose = restPose()
+    pose.angles.spine = 25
+    pose.angles.neck = 15
+    pose.angles.head = -20
+    pose.angles.armL = 45
+    pose.angles.thighR = -30
+    const filtered = limbOnlyPose(pose)
+    expect(filtered.angles.spine).toBeUndefined()
+    expect(filtered.angles.neck).toBeUndefined()
+    expect(filtered.angles.head).toBeUndefined()
+    expect(filtered.angles.armL).toBe(45)
+    expect(filtered.angles.thighR).toBe(-30)
   })
 })
 
@@ -374,6 +408,68 @@ describe('fitting a skeleton to a drawing', () => {
   it('always produces a rig the stage accepts', () => {
     const fitted = fitRig(figureMask()) as Rig
     expect(readRig(JSON.parse(JSON.stringify(fitted)))).toEqual(fitted)
+  })
+
+  it('tracks a raised arm extremity instead of locking hands to the hips', () => {
+    const width = 120
+    const height = 160
+    const data = new Uint8ClampedArray(width * height * 4)
+    const fill = (x0: number, x1: number, y0: number, y1: number) => {
+      for (let y = y0; y <= y1; y += 1) {
+        for (let x = x0; x <= x1; x += 1) {
+          data[(y * width + x) * 4 + 3] = 255
+        }
+      }
+    }
+    fill(52, 68, 10, 30)   // head
+    fill(42, 78, 36, 90)   // torso
+    fill(10, 42, 24, 34)   // left arm raised high!
+    fill(44, 56, 90, 150)  // left leg
+    fill(64, 76, 90, 150)  // right leg
+    const fitted = fitRig({ data, width, height })
+    expect(fitted).not.toBeNull()
+    expect((fitted as Rig).handL.y).toBeLessThan((fitted as Rig).chest.y)
+  })
+})
+
+describe('cocoKeypointsToRig & decodePoseHeatmaps (Animated Drawings ONNX mapper)', () => {
+  it('decodes TopDownHeatmap peak coordinates into 0..1 keypoints', () => {
+    const numJoints = 17
+    const mapH = 8
+    const mapW = 6
+    const data = new Float32Array(numJoints * mapH * mapW)
+    // Put joint 0 peak at (x=3, y=1)
+    data[0 * mapH * mapW + 1 * mapW + 3] = 0.95
+    const keypoints = decodePoseHeatmaps(data, numJoints, mapH, mapW)
+    expect(keypoints).toHaveLength(17)
+    expect(keypoints[0].x).toBeCloseTo(3.5 / 6, 4)
+    expect(keypoints[0].y).toBeCloseTo(1.5 / 8, 4)
+    expect(keypoints[0].score).toBeCloseTo(0.95, 2)
+  })
+
+  it('maps 17 COCO / Animated Drawings keypoints into a valid Rig in sprite unit space', () => {
+    const keypoints = Array.from({ length: 17 }, () => ({ x: 0.5, y: 0.5 }))
+    keypoints[0] = { x: 0.5, y: 0.2 }   // nose
+    keypoints[5] = { x: 0.6, y: 0.35 }  // left_shoulder (viewer right)
+    keypoints[6] = { x: 0.4, y: 0.35 }  // right_shoulder (viewer left)
+    keypoints[7] = { x: 0.7, y: 0.45 }
+    keypoints[8] = { x: 0.3, y: 0.45 }
+    keypoints[9] = { x: 0.75, y: 0.55 }
+    keypoints[10] = { x: 0.25, y: 0.55 }
+    keypoints[11] = { x: 0.56, y: 0.58 }
+    keypoints[12] = { x: 0.44, y: 0.58 }
+    keypoints[13] = { x: 0.58, y: 0.74 }
+    keypoints[14] = { x: 0.42, y: 0.74 }
+    keypoints[15] = { x: 0.6, y: 0.88 }
+    keypoints[16] = { x: 0.4, y: 0.88 }
+
+    const rig = cocoKeypointsToRig(keypoints, { left: 0.2, top: 0.15, right: 0.8, bottom: 0.9 })
+    expect(rig).not.toBeNull()
+    const mapped = rig as Rig
+    expect(mapped.shoulderL.x).toBeLessThan(mapped.shoulderR.x)
+    expect(mapped.head.y).toBeLessThan(mapped.chest.y)
+    expect(mapped.chest.y).toBeLessThan(mapped.hips.y)
+    expect(mapped.hips.y).toBeLessThan(mapped.footL.y)
   })
 })
 
