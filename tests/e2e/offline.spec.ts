@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('going offline says so, and the story still saves', async ({ page, context }) => {
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('No signal story')
   await page.locator('.page-card').first().locator('textarea').fill('Written with no bars.')
@@ -33,7 +33,7 @@ test('going offline says so, and the story still saves', async ({ page, context 
 })
 
 test('a failed save tells her instead of pretending it worked', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
 
   // Break storage the way a full disk would.

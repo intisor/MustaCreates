@@ -39,7 +39,7 @@ test('writes a story and exports it as a storybook PDF', async ({ page }) => {
   await page.goto('/')
   await addCharacter(page, 'Zara')
 
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   await expect(page).toHaveURL(/#\/story\//)
 
@@ -67,7 +67,7 @@ test('writes a story and exports it as a storybook PDF', async ({ page }) => {
 })
 
 test('publishes a story that still has no pages', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   await expect(page).toHaveURL(/#\/story\//)
 
@@ -88,6 +88,7 @@ test('uses the author name from studio settings on the PDF', async ({ page }) =>
   await sheet.getByLabel(/Author name/).fill('Amina')
   await sheet.getByRole('button', { name: 'Close' }).click()
 
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('The Ice Bridge')
   await page.locator('.page-card').first().locator('textarea').fill('It was cold.')

@@ -38,7 +38,8 @@ export default function Reader({ project, characters, author }: Props) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'ArrowRight') setIndex((current) => Math.min(total - 1, current + 1))
       if (event.key === 'ArrowLeft') setIndex((current) => Math.max(0, current - 1))
-      if (event.key === 'Escape') navigate('#/')
+      // Stories live on the shelf; "/" is the cartoon studio now.
+      if (event.key === 'Escape') navigate('#/shelf')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -60,11 +61,12 @@ export default function Reader({ project, characters, author }: Props) {
   return (
     <div className="reader" role="region" aria-label={`Reading ${title}`}>
       <div className="reader-bar">
-        <button className="icon-btn" onClick={() => navigate('#/')} aria-label="Close the story">
+        <button className="icon-btn" onClick={() => navigate('#/shelf')} aria-label="Close the story">
           {'\u2715'}
         </button>
         <span className="reader-progress">
-          {index + 1} / {total}
+          {/* The cover and the last card are not pages she wrote; count only hers. */}
+          {index === 0 ? 'Cover' : index === total - 1 ? 'The end' : `${index} / ${pages.length}`}
         </span>
         <button
           className="icon-btn"

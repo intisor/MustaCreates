@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 /** Writes a two-page story straight into the story editor. */
 async function writeStory(page: Page, title: string) {
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill(title)
   await page.locator('.page-card').first().locator('textarea').fill('Zara climbed the hill.')
@@ -31,12 +31,13 @@ test('a story can be read, page by page, without opening the editor', async ({ p
   const reader = page.locator('.reader')
   await expect(reader).toBeVisible()
   await expect(reader.getByRole('heading', { name: 'Zara and the Moon' })).toBeVisible()
-  await expect(reader.locator('.reader-progress')).toHaveText('1 / 4')
+  // The cover is a cover, not "1 of 4": she only counts the pages she wrote.
+  await expect(reader.locator('.reader-progress')).toHaveText('Cover')
 
   // Tap the page to turn it.
   await reader.locator('.reader-page').click()
   await expect(reader.locator('.reader-words')).toHaveText('Zara climbed the hill.')
-  await expect(reader.locator('.reader-progress')).toHaveText('2 / 4')
+  await expect(reader.locator('.reader-progress')).toHaveText('1 / 2')
 
   await reader.locator('.reader-page').click()
   await expect(reader.locator('.reader-words')).toHaveText('The moon waved back.')
@@ -48,7 +49,7 @@ test('a story can be read, page by page, without opening the editor', async ({ p
 
   // Read it again goes right back to the cover.
   await reader.getByRole('button', { name: 'Read it again' }).click()
-  await expect(reader.locator('.reader-progress')).toHaveText('1 / 4')
+  await expect(reader.locator('.reader-progress')).toHaveText('Cover')
 })
 
 test('the reader turns pages with the arrow keys and closes on Escape', async ({ page }) => {
@@ -61,12 +62,12 @@ test('the reader turns pages with the arrow keys and closes on Escape', async ({
   // press before that and the key lands on the shelf, which ignores it.
   await expect(reader).toBeVisible()
   await page.keyboard.press('ArrowRight')
-  await expect(reader.locator('.reader-progress')).toHaveText('2 / 4')
+  await expect(reader.locator('.reader-progress')).toHaveText('1 / 2')
   await page.keyboard.press('ArrowLeft')
-  await expect(reader.locator('.reader-progress')).toHaveText('1 / 4')
+  await expect(reader.locator('.reader-progress')).toHaveText('Cover')
 
   await page.keyboard.press('Escape')
-  await expect(page).toHaveURL(/#\/$/)
+  await expect(page).toHaveURL(/#\/shelf$/)
   // Back on the flow, at the top, not on a tab bar.
   await expect(page.getByRole('heading', { name: 'Make something today' })).toBeVisible()
 })
@@ -87,7 +88,7 @@ test('deleting a story can be undone, and the words come back', async ({ page })
   await page.getByRole('button', { name: 'Delete story' }).click()
 
   // Straight out to the shelf, with a way back.
-  await expect(page).toHaveURL(/#\/$/)
+  await expect(page).toHaveURL(/#\/shelf$/)
   const toast = page.locator('.toast')
   await expect(toast).toContainText('Doomed story deleted')
   await expect(page.locator('.home-card', { hasText: 'Doomed story' })).toHaveCount(0)
@@ -130,7 +131,7 @@ test('deleting a page can be undone, in the right place', async ({ page }) => {
 })
 
 test('copying a page keeps the words, cast and star', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   const first = page.locator('.page-card').first()
   await first.locator('textarea').fill('She ran fast.')
@@ -145,7 +146,8 @@ test('copying a page keeps the words, cast and star', async ({ page }) => {
 })
 
 test('a brand new studio offers a way in, not an empty grid', async ({ page }) => {
-  await page.goto('/')
+  // The numbered flow lives on the shelf; "/" is the cartoon studio now.
+  await page.goto('/#/shelf')
   // The flow starts at step 1 and says what to do, rather than showing an empty grid.
   await expect(page.getByRole('heading', { name: 'Draw someone' })).toBeVisible()
   await expect(page.locator('.step').first()).toBeVisible()
@@ -156,7 +158,7 @@ test('a brand new studio offers a way in, not an empty grid', async ({ page }) =
 })
 
 test('a very long page never prints words over the drawing', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   const long = Array.from(
     { length: 9 },

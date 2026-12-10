@@ -82,7 +82,7 @@ export default function Editor({
   return (
     <div className="editor">
       <div className="editor-top">
-        <button className="back-link" onClick={() => navigate('#/')}>
+        <button className="back-link" onClick={() => navigate('#/shelf')}>
           ← All stories
         </button>
         <button className="btn btn-read btn-sm" onClick={() => navigate(`#/read/${project.id}`)}>
@@ -90,8 +90,9 @@ export default function Editor({
         </button>
       </div>
 
-      <input
+      <AutoTextarea
         className="title-input"
+        rows={1}
         value={project.title}
         placeholder="Name your story"
         aria-label="Story title"

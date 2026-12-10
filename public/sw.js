@@ -1,4 +1,6 @@
-const CACHE = 'mustacreates-v1'
+// Bump on release: activation deletes every other cache. The 66 MB pose model is
+// deliberately not precached.
+const CACHE = 'mustacreates-v3'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {

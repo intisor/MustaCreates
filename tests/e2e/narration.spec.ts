@@ -44,7 +44,7 @@ declare global {
 
 test('a page can be read out loud with the phone voice', async ({ page }) => {
   await fakeSpeech(page)
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('Read to me')
   await page.locator('.page-card').first().locator('textarea').fill(
@@ -71,7 +71,7 @@ test('a page can be read out loud with the phone voice', async ({ page }) => {
 
 test('turning the page stops the voice so it cannot read the wrong page', async ({ page }) => {
   await fakeSpeech(page)
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('Two voices')
   await page.locator('.page-card').first().locator('textarea').fill('First page words.')
@@ -92,7 +92,7 @@ test('turning the page stops the voice so it cannot read the wrong page', async 
 
 test('a page with no words has nothing to read out', async ({ page }) => {
   await fakeSpeech(page)
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   // A page that only has a picture: no narration button to confuse her.
   await page.getByRole('button', { name: 'Delete page' }).click()

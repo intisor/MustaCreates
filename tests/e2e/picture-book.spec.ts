@@ -32,7 +32,7 @@ test('deleting a character can be undone, and Undo really restores her', async (
   await addCharacter(page, 'Zara')
 
   // Put her in a story first, so undo has relationships to restore too.
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('Zara and the Moon')
   await page.locator('.page-card').first().locator('.cast-chip').first().click()
@@ -55,7 +55,7 @@ test('deleting a character can be undone, and Undo really restores her', async (
   await expect(page.locator('.thing-card', { hasText: 'Zara' })).toHaveCount(1)
 
   // The character is back in the story page too, not just the cast grid.
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.locator('.home-card', { hasText: 'Zara and the Moon' }).click()
   await expect(page.locator('.page-card').first().locator('.cast-chip', { hasText: 'Zara' })).toHaveCount(1)
 
@@ -71,7 +71,7 @@ test('a story page shows its star big, and the PDF carries the picture', async (
   await page.goto('/')
   await addCharacter(page, 'Zara')
 
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('Big Star')
   const storyPage = page.locator('.page-card').first()
@@ -92,7 +92,7 @@ test('a story page shows its star big, and the PDF carries the picture', async (
 })
 
 test('story starters insert words so the page is never blank', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   const storyPage = page.locator('.page-card').first()
   const text = storyPage.locator('textarea')

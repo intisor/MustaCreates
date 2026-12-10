@@ -109,7 +109,7 @@ test('saving a pose puts it into a story page and the PDF', async ({ page }) => 
   await expect(card.locator('img')).toHaveAttribute('src', /blob:/)
 
   // And a story page can now use the character.
-  await page.goto('/')
+  await page.goto('/#/shelf')
   await page.getByRole('button', { name: /New story/ }).click()
   await page.getByLabel('Story title').fill('The Hop')
   const storyPage = page.locator('.page-card').first()
