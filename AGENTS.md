@@ -164,6 +164,18 @@ Crowd placement is geometric, so change it with numbers, not by eye:
   cape, crown or puddle animate without a skeleton.
 - `fitRig` must return `null` for anything that is not a body (wider than tall,
   or a head as wide as the chest). A wrong guess is worse than no skeleton.
+- Every control a child taps repeatedly is at least 44 x 44 px. Measured at
+  390 x 844, the drawing table had 20 of 22 under that; the fingertip pass in
+  `styles.css` fixes the inks, pen sizes, header buttons and board review cards.
+- `makeZip` writes the central-directory **size of the entries only**; the 22-byte
+  end record adds itself. Python `zipfile` and Windows Explorer reject an archive
+  where the size already counts the record, so `tests/zip.test.ts` checks
+  `offset + size === endRecordOffset`.
+- `shotName(name, index)` falls back to `Scene <n>` when it is given a place in the
+  sequence, so card one never reads "New scene" beside "Scene 2". `addShot` names a
+  scene for the slot it lands in, not for the list length.
+- The reader's progress reads **Cover**, `1 / 2`, **The end** — never `1 / 4` on the
+  cover. `tests/e2e/reading.spec.ts` asserts those words.
 
 ## Adding a motion
 
