@@ -6,6 +6,7 @@
  * to a person so she can move straight away without a "fit bones" step.
  */
 
+import { poseRigOf } from './poseModel'
 import { fitRig, type Mask, type Rig } from './rig'
 import type { Box } from './whiteboard'
 
@@ -63,13 +64,14 @@ export async function cutOut(
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
   if (!blob) return null
 
-  let rig: Rig | null = null
-  if (options.rig) {
-    const mask = await maskOfBlob(blob)
-    // A shape with no readable body (a cape, a puddle) gets no skeleton. She can
-    // still keep it; it just will not walk.
-    rig = mask ? fitRig(mask) : null
-  }
+  // Every cut-out goes through the AI, whatever it turns out to be. The model looks
+  // for a body; when it finds one its skeleton wins, and when it does not the shape
+  // guess is still there. A shape with no readable body (a cape, a puddle) gets no
+  // skeleton at all: she can still keep it, it just will not walk.
+  const mask = await maskOfBlob(blob)
+  const guess = mask ? fitRig(mask) : null
+  const aiRig = await poseRigOf(blob, 'cut-out')
+  const rig: Rig | null = options.rig ? aiRig ?? guess : null
 
   return { blob, rig }
 }

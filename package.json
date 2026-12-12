@@ -4,7 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/copy-ort.mjs",
     "dev": "vite --host 127.0.0.1",
+    "prebuild": "node scripts/copy-ort.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
@@ -15,6 +17,7 @@
     "test:e2e:browser": "playwright install chromium"
   },
   "dependencies": {
+    "onnxruntime-web": "^1.20.1",
     "pdf-lib": "^1.17.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

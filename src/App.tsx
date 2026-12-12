@@ -35,6 +35,7 @@ import { makeZip } from './lib/zip'
 import { newStoryPage, removeCharacterFromProjects } from './lib/pages'
 import { slugify } from './lib/slug'
 import { storyTitle } from './lib/title'
+import { warmPoseModel } from './lib/poseModel'
 import Shelf from './screens/Shelf'
 import Cartoons from './screens/Cartoons'
 import CartoonEditor from './screens/CartoonEditor'
@@ -130,6 +131,9 @@ export default function App() {
       setMoves(storedMoves)
       setSavedScenes(storedScenes)
       setReady(true)
+      // The 63 MB AI model downloads in the background, while she is still drawing,
+      // and every step is written to the console. It is only used for cut-outs.
+      warmPoseModel()
       if (navigator.storage?.persist) void navigator.storage.persist().catch(() => undefined)
     })()
     return () => {

@@ -1,0 +1,229 @@
+/**
+ * The AI that reads a drawing.
+ *
+ * A small pose model (`/models/drawn-humanoid-pose.onnx`, about 63 MB) runs on
+ * this phone with ONNX Runtime Web. It never calls a server, so the app stays
+ * offline-first: the model downloads once, is kept in the browser's cache, and
+ * from then on every drawing is checked with no network at all.
+ *
+ * Every drawing goes through it (see `cutOut`), and the download is written to the
+ * console line by line so a slow phone never looks stuck.
+ */
+
+import type { InferenceSession } from 'onnxruntime-web'
+import { keypointsToRig, readPeaks, type Heatmaps } from './pose'
+import type { Rig } from './rig'
+
+const MODEL_URL = '/models/drawn-humanoid-pose.onnx'
+/** Roughly what the file is; used only to show a percentage before the first byte. */
+const MODEL_BYTES = 65_652_166
+const CACHE_NAME = 'mustacreates-ai-v1'
+const INPUT_WIDTH = 192
+const INPUT_HEIGHT = 256
+const OUTPUT_WIDTH = 48
+const OUTPUT_HEIGHT = 64
+
+const CACHE_KEY = 'mustacreates-ai-model'
+
+const log = (...parts: unknown[]) => console.info('%c[AI]', 'color:#6c4de0;font-weight:700', ...parts)
+
+const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
+
+let session: Promise<InferenceSession> | null = null
+
+/**
+ * True when this browser can run the model at all.
+ *
+ * Automation (`navigator.webdriver`) is skipped on purpose: the end-to-end tests
+ * must not download 63 MB or depend on WebAssembly, or every test would get slow
+ * and flaky. A real phone is never in that state.
+ */
+export function aiUsable(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false
+  if (navigator.webdriver) return false
+  return typeof WebAssembly === 'object'
+}
+
+/** Starts the download early, while she is still drawing, and says so in the console. */
+export function warmPoseModel(): void {
+  if (!aiUsable()) {
+    log('skipped: this browser cannot run the model (or it is an automated test)')
+    return
+  }
+  void loadPoseModel().catch(() => undefined)
+}
+
+async function cacheStore(): Promise<Cache | null> {
+  if (typeof caches === 'undefined') return null
+  try {
+    return await caches.open(CACHE_NAME)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Downloads the model, logging bytes as they arrive.
+ *
+ * The copy is written to Cache Storage as it finishes, so the next visit reads it
+ * from the phone and logs "saved copy" instead of downloading again.
+ */
+async function modelBytes(): Promise<ArrayBuffer> {
+  const cache = await cacheStore()
+  const saved = await cache?.match(MODEL_URL)
+  if (saved) {
+    log(`model already on this phone — using the saved copy (${mb(MODEL_BYTES)}, no download)`)
+    return saved.arrayBuffer()
+  }
+
+  log(`downloading the AI model (${mb(MODEL_BYTES)}) — this happens once`)
+  const started = performance.now()
+  const response = await fetch(MODEL_URL)
+  if (!response.ok) throw new Error(`model download failed: HTTP ${response.status}`)
+  const total = Number(response.headers.get('content-length')) || MODEL_BYTES
+
+  const reader = response.body?.getReader()
+  if (!reader) {
+    const whole = await response.arrayBuffer()
+    await cache?.put(MODEL_URL, new Response(whole))
+    log(`model downloaded: ${mb(whole.byteLength)} in ${((performance.now() - started) / 1000).toFixed(1)} s`)
+    return whole
+  }
+
+  const chunks: Uint8Array[] = []
+  let received = 0
+  let said = -1
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    chunks.push(value)
+    received += value.byteLength
+    const percent = Math.min(100, Math.floor((received / total) * 100))
+    // Ten lines, not one per network chunk: the console stays readable.
+    if (percent >= said + 10 || percent === 100) {
+      said = percent
+      log(`model ${percent}% — ${mb(received)} of ${mb(total)}`)
+    }
+  }
+
+  const bytes = new Uint8Array(received)
+  let at = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, at)
+    at += chunk.byteLength
+  }
+  const buffer = bytes.buffer
+  await cache?.put(MODEL_URL, new Response(buffer))
+  log(
+    `model downloaded: ${mb(received)} in ${((performance.now() - started) / 1000).toFixed(1)} s — kept for next time`,
+  )
+  return buffer
+}
+
+/** Loads ONNX Runtime and the model once, and shares the same session for every drawing. */
+export function loadPoseModel(): Promise<InferenceSession> {
+  if (!session) {
+    session = (async () => {
+      const ort = await import('onnxruntime-web')
+      // Threads need cross-origin isolation, which this PWA does not ask for, so one
+      // thread. The WASM files are copied into /ort by `scripts/copy-ort.mjs`.
+      ort.env.wasm.numThreads = 1
+      ort.env.wasm.wasmPaths = '/ort/'
+      ort.env.logLevel = 'error'
+      log('AI engine loaded, getting the model ready')
+      const bytes = await modelBytes()
+      const created = await ort.InferenceSession.create(bytes, {
+        executionProviders: ['wasm'],
+        graphOptimizationLevel: 'all',
+      })
+      log('AI ready — every drawing is checked from now on')
+      return created
+    })().catch((error) => {
+      session = null
+      log('AI could not start, drawings fall back to the shape guess:', error)
+      throw error
+    })
+  }
+  return session
+}
+
+/** Draws the sticker on white at the model's input size and returns its pixels. */
+function inputOf(bitmap: ImageBitmap): Float32Array | null {
+  const canvas = document.createElement('canvas')
+  canvas.width = INPUT_WIDTH
+  canvas.height = INPUT_HEIGHT
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return null
+  // The model was trained on paper, not on transparency: white is the page.
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, INPUT_WIDTH, INPUT_HEIGHT)
+  context.drawImage(bitmap, 0, 0, INPUT_WIDTH, INPUT_HEIGHT)
+  const image = context.getImageData(0, 0, INPUT_WIDTH, INPUT_HEIGHT)
+  const pixels = INPUT_WIDTH * INPUT_HEIGHT
+  const input = new Float32Array(pixels * 3)
+  for (let index = 0; index < pixels; index += 1) {
+    input[index] = image.data[index * 4] / 255
+    input[pixels + index] = image.data[index * 4 + 1] / 255
+    input[pixels * 2 + index] = image.data[index * 4 + 2] / 255
+  }
+  return input
+}
+
+/**
+ * Runs one drawing through the AI and returns a skeleton, or `null`.
+ *
+ * It never throws: a phone that cannot load the model must still keep drawings,
+ * so a failure is a console warning and the caller's shape guess stands.
+ */
+export async function poseRigOf(blob: Blob, label = 'drawing'): Promise<Rig | null> {
+  if (!aiUsable()) return null
+  try {
+    const [ort, ready] = await Promise.all([import('onnxruntime-web'), loadPoseModel()])
+    const bitmap = await createImageBitmap(blob)
+    const input = inputOf(bitmap)
+    bitmap.close()
+    if (!input) return null
+
+    const tensor = new ort.Tensor('float32', input, [1, 3, INPUT_HEIGHT, INPUT_WIDTH])
+    const started = performance.now()
+    const result = await ready.run({ input: tensor })
+    const heatmaps = result.heatmaps
+    if (!heatmaps) {
+      log(`no heatmaps for ${label}`)
+      return null
+    }
+
+    const data = heatmaps.data as Float32Array
+    const count = heatmaps.dims[1]
+    const height = heatmaps.dims[2]
+    const width = heatmaps.dims[3]
+    const maps: Heatmaps = {
+      data,
+      count,
+      width: width || OUTPUT_WIDTH,
+      height: height || OUTPUT_HEIGHT,
+    }
+    const peaks = readPeaks(maps)
+    const sure = peaks.filter((peak) => peak.score >= 0.2).length
+    const rig = keypointsToRig(peaks)
+    const took = Math.round(performance.now() - started)
+    log(
+      `${label}: ${sure} of ${count} body points found in ${took} ms — ` +
+        (rig ? 'skeleton fitted by the AI' : 'no person here, keeping the shape guess'),
+    )
+    return rig
+  } catch (error) {
+    log(`could not read ${label}, keeping the shape guess:`, error)
+    return null
+  }
+}
+
+/** Clears the saved model, so the next drawing downloads it again. */
+export async function forgetPoseModel(): Promise<void> {
+  session = null
+  const cache = await cacheStore()
+  await cache?.delete(MODEL_URL)
+  log('model forgotten — the next drawing downloads it again')
+}
+
+export const POSE_MODEL = { url: MODEL_URL, cache: CACHE_KEY, bytes: MODEL_BYTES }
