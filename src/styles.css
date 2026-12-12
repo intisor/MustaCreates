@@ -4391,3 +4391,427 @@ button:active {
 .board-name {
   min-height: 44px;
 }
+
+/* ---------- Landscape: a phone held sideways ---------- */
+
+/*
+ * The app is used on a phone turned sideways, where the screen is wide but only
+ * about 390 px tall. These rules keep each screen inside that height: the shell
+ * stops growing, the folders become wider grids and the art shrinks before the
+ * words do. Nothing is hidden that she needs; the long pages scroll, everything
+ * else fits.
+ */
+@media (orientation: landscape) and (max-height: 620px) {
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+
+  .topbar {
+    position: static;
+    flex: none;
+    min-height: 40px;
+    padding: 2px 12px;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .content {
+    flex: 1;
+    min-height: 0;
+    /* An auto margin would shrink the column to its content; the page must be wide. */
+    width: 100%;
+    max-width: min(1180px, 100%);
+    margin: 0 auto;
+    padding: 8px 14px 10px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /*
+   * The editor's bottom bar is fixed. The space for it belonged to the page, not
+   * to the shell: with it on the shell the editor only had 230 px of height left.
+   */
+  .app.in-editor {
+    padding-bottom: 0;
+  }
+
+  .app.in-editor .content {
+    padding-bottom: 104px;
+  }
+
+  /*
+   * The drawing table: the page on the left, the pens beside it on the right.
+   * Sideways there is more width than height, so stacking the tools under the
+   * page made her scroll to reach them. Two columns fit both without a scroll.
+   */
+  .board {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(250px, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    align-content: start;
+    height: 100dvh;
+    gap: 6px 12px;
+    padding: 6px 12px 8px;
+    overflow: hidden;
+  }
+
+  .board-top {
+    grid-column: 1 / -1;
+  }
+
+  .board-paper {
+    grid-column: 1;
+    grid-row: 2 / span 3;
+    width: 100%;
+  }
+
+  .board-tools {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    display: grid;
+    gap: 6px;
+  }
+
+  .board-inks {
+    display: grid;
+    grid-template-columns: repeat(5, 44px);
+    gap: 4px;
+  }
+
+  .board-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .board-buttons .btn {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+
+  .board-cut {
+    grid-column: 2;
+    grid-row: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .board-cut p {
+    font-size: 11px;
+  }
+
+  .board-cut .cta {
+    min-height: 44px;
+  }
+
+  .board-aside {
+    grid-column: 2;
+    grid-row: 4;
+  }
+
+  /* The review and the "kept" list get the whole width and scroll on their own. */
+  .board-review-body,
+  .board-done {
+    grid-column: 1 / -1;
+    grid-row: 2 / span 3;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .board-empty {
+    font-size: 13px;
+  }
+
+  /* Story shelf: the hero on the left, cartoons on the right, side by side. */
+  .home-one {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 8px 14px;
+  }
+
+  .home-hero-big {
+    grid-column: 1;
+    gap: 3px;
+    padding: 8px 12px 10px;
+  }
+
+  .home-hero-big h1 {
+    font-size: 21px;
+  }
+
+  .home-hero-big p {
+    max-width: none;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+
+  .hero-cta {
+    margin-top: 2px;
+    padding: 9px 16px;
+    font-size: 14px;
+  }
+
+  .hero-note {
+    display: none;
+  }
+
+  .cartoon-strip {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .strip-head {
+    margin-bottom: 4px;
+  }
+
+  .home-card {
+    width: 104px;
+  }
+
+  .home-art {
+    aspect-ratio: 1;
+  }
+
+  .home-one .also {
+    grid-column: 1;
+    padding-top: 8px;
+  }
+
+  .also-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .also-card {
+    padding: 7px;
+  }
+
+  /* Your things: smaller cards, wider rows, so the scroll is short. */
+  .things .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+
+  .things .section-head h1 {
+    font-size: 18px;
+  }
+
+  .things .section-head p {
+    margin: 0;
+    max-width: none;
+    font-size: 11.5px;
+  }
+
+  .things .section-head .btn {
+    margin-left: auto;
+  }
+
+  /* Your things: three folders across, so five groups need two short rows. */
+  .things {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 16px;
+    align-items: start;
+  }
+
+  .things > .section-head {
+    grid-column: 1 / -1;
+  }
+
+  .things-group {
+    margin-top: 8px;
+  }
+
+  .things-group > .hint {
+    display: none;
+  }
+
+  .things-grid {
+    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+    gap: 5px;
+  }
+
+  .thing-name {
+    font-size: 9.5px;
+  }
+
+  /* Cartoons and moves on the stage: cap the square so it cannot push the page down. */
+  .anim-stage,
+  .cartoon-editor .cartoon-stage {
+    width: min(100%, 56dvh);
+    justify-self: center;
+  }
+
+  .cartoon-grid {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .cartoon-open {
+    gap: 6px;
+    padding: 7px;
+  }
+
+  .section-head h1 {
+    font-size: 19px;
+  }
+
+  .section-head p {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .cartoon-play {
+    right: 6px;
+    bottom: 6px;
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  /* Keep the words to two lines: the Play pill is out of the way now. */
+  .cartoon-card .story-meta {
+    padding-right: 0;
+  }
+
+  .cartoon-card .story-meta strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .cartoon-card .story-meta span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+
+  .cartoon-card {
+    gap: 6px;
+    padding: 7px;
+  }
+
+  .cartoon-card.new {
+    min-height: 140px;
+  }
+
+  .editor,
+  .cartoon-editor {
+    gap: 8px;
+  }
+
+  /* The three tool boxes (cast, words, place) sit side by side, not in a stack. */
+  .cartoon-editor {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+
+  .cartoon-editor > .editor-top,
+  .cartoon-editor > .title-input,
+  .cartoon-editor > .cartoon-stage,
+  .cartoon-editor > .shot-strip-wrap,
+  .cartoon-editor > .cast-tray,
+  .cartoon-editor > .stage-actions,
+  .cartoon-editor > .keep-scene-row,
+  .cartoon-editor > .scene-name-row,
+  .cartoon-editor > .hold-row,
+  .cartoon-editor > .editor-bottom {
+    grid-column: 1 / -1;
+  }
+
+  .editor-top {
+    position: static;
+    padding: 4px 0 6px;
+  }
+
+  .page-card {
+    padding: 8px;
+  }
+
+  /* The reader is a book page: picture on the left, words on the right. */
+  .reader-page {
+    flex-direction: row;
+    align-items: center;
+    gap: 18px;
+    padding: 0 18px 6px;
+  }
+
+  .reader-art {
+    flex: 1 1 50%;
+    max-height: 100%;
+  }
+
+  .reader-words {
+    flex: 1 1 50%;
+    max-width: none;
+    font-size: clamp(15px, 2.3vw, 21px);
+    line-height: 1.4;
+    text-align: left;
+  }
+
+  .reader-cover {
+    flex-direction: row;
+    gap: 24px;
+    text-align: left;
+    align-items: center;
+  }
+
+  .reader-cover img {
+    max-height: 66dvh;
+  }
+
+  .reader-bar,
+  .reader-controls {
+    padding: 4px 14px;
+  }
+
+  /* The player: one bar under the picture, never a second row of buttons. */
+  .watch {
+    gap: 6px;
+    padding: 6px 12px;
+  }
+
+  .watch-bar {
+    flex-wrap: nowrap;
+    width: min(100%, 720px);
+  }
+
+  .watch-title {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The animator: a smaller stage leaves room for the motion buttons. */
+  .anim-stage {
+    width: min(100%, 42dvh);
+  }
+
+  .anim-note {
+    inset: auto 10px 8px;
+    font-size: 11px;
+  }
+
+  .motion-row {
+    gap: 5px;
+  }
+
+  .bones-invite {
+    padding: 8px 10px;
+  }
+}

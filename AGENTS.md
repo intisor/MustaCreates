@@ -6,8 +6,9 @@ before making changes.
 ## Project
 
 MustaCreates is a pocket story and cartoon studio PWA for one user. Offline
-first, runs on a shared Android phone. No backend, no accounts, no AI at
-runtime. Only `pdf-lib` ships at runtime besides React.
+first, runs on a shared Android phone, held sideways. No backend, no accounts,
+no server calls. A pose model runs **on the phone** (see "The drawing AI") to fit
+a skeleton to every drawing; `pdf-lib` and ONNX Runtime Web are lazy loaded.
 
 ## Commands
 
@@ -341,9 +342,46 @@ animation instead — how paper cartoons were actually made.
 - Both live in Her world's Moves and Scenes tabs. The editor links to them, so keep
   `#/world?tab=moves` working.
 
+## Landscape first
+
+Every screen is made for a phone held sideways (about 844 x 390), not a tall
+phone. The manifest asks for `"orientation": "landscape"`, and a single block at
+the end of `styles.css` (`orientation: landscape` and `max-height: 620px`) makes
+the shell `height: 100dvh` with the page scrolling inside `.content`. Measured at
+844 x 390, these fit with no page scroll: the drawing table, the story shelf, the
+cartoon shelf, the reader and the player. "Your things" is 357/342 and the
+editors still scroll, because they are long forms.
+
+- Do not put `.content` back under `margin: 0 auto` without a width: as a column
+  flex item, auto side margins shrink it to its content (it became 418 px wide
+  on an 844 px screen).
+- `.app.in-editor` carries a 96 px bottom padding for the fixed editor bar.
+  Sideways that padding must move to `.content`, or the editor has 230 px of
+  height left.
+
+## The drawing AI
+
+- `public/models/drawn-humanoid-pose.onnx` is a 17-keypoint COCO pose model,
+  input `[1, 3, 256, 192]`, output `heatmaps [1, 17, 64, 48]`. It is ignored by Git
+  (63 MB); `public/ort` (the ONNX Runtime wasm) is copied from `node_modules` by
+  `scripts/copy-ort.mjs`, which runs before `dev` and `build`.
+- `src/lib/poseModel.ts` downloads the model once with a `ReadableStream`, writes
+  each 10% step to the console as `[AI] model 40% — 24.8 MB of 62.6 MB`, keeps the
+  file in Cache Storage `mustacreates-ai-v1`, and reuses one session. `loadPoseModel`
+  must stay lazy: the main bundle must not carry ONNX Runtime.
+- `src/lib/pose.ts` is the pure half (`readPeaks`, `keypointsToRig`); keep it DOM
+  free so `tests/pose.test.ts` runs in Node.
+- **Every cut-out goes through the AI** (`cutOut` in `src/lib/cutout.ts`), and the
+  AI skeleton wins over `fitRig`. A drawing with no body returns `null`, logs
+  "no person here", and keeps the shape guess. Never make the AI a hard gate: a
+  phone that cannot load it must still keep drawings.
+- `aiUsable()` is false under `navigator.webdriver`, so e2e tests never download
+  the model. Do not remove that guard.
+
 ## Do not
 
-- Do not add a backend, auth, database server, or AI calls at runtime.
+- Do not add a backend, auth, a database server, or AI calls over the network.
+  The pose model runs on the phone; nothing leaves it.
 - Do not commit secrets or API keys; none are needed for this app.
 - Do not weaken tests or add lint/type suppressions to make checks pass.
 - Do not deploy or publish without the user asking.
