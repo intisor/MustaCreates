@@ -100,12 +100,52 @@ describe('keypointsToRig', () => {
     expect(keypointsToRig(peaks)).toBeNull()
   })
 
-  it('refuses a body that reads upside down', () => {
+  it('follows a figure that is not standing up straight', () => {
     const peaks = peaksOf(body())
-    // Head below the hips: the model looked at a photo of someone lying down, or
-    // the sticker is upside down. The shape guess is safer than this rig.
-    peaks[0] = { x: 0.5, y: 0.9, score: 0.9 }
-    expect(keypointsToRig(peaks)).toBeNull()
+    // Arms in the air: both wrists are above the shoulders.
+    peaks[9] = { x: 0.3, y: 0.14, score: 0.9 }
+    peaks[7] = { x: 0.34, y: 0.22, score: 0.9 }
+    const rig = keypointsToRig(peaks)
+    expect(rig).not.toBeNull()
+    if (!rig) return
+    // The rig follows the drawing instead of hanging the arm by the side.
+    expect(rig.handL.y).toBeLessThan(rig.shoulderL.y)
+    expect(rig.elbowL.y).toBeLessThan(rig.shoulderL.y)
+  })
+
+  it('fits a figure lying across the page, head below the hips', () => {
+    const peaks = peaksOf(body())
+    // Turn the whole figure upside down: this is still a body.
+    for (const peak of peaks) peak.y = 1 - peak.y
+    const rig = keypointsToRig(peaks)
+    expect(rig).not.toBeNull()
+    if (!rig) return
+    // The dots stay where the AI found them, not on a rigid standing template.
+    expect(rig.head.y).toBeCloseTo(0.88, 1)
+    expect(rig.hips.y).toBeLessThan(rig.head.y)
+  })
+
+  it('mirrors a shoulder the AI did not find instead of refusing the body', () => {
+    const peaks = peaksOf(body())
+    peaks[6] = { ...peaks[6], score: 0 }
+    const rig = keypointsToRig(peaks)
+    expect(rig).not.toBeNull()
+    if (!rig) return
+    // The hidden shoulder lands on the other side of the body, at the same height.
+    expect(rig.shoulderR.x).toBeGreaterThan(rig.shoulderL.x)
+    expect(rig.shoulderR.y).toBeCloseTo(rig.shoulderL.y, 1)
+    expect(rig.neck.x).toBeCloseTo((rig.shoulderL.x + rig.shoulderR.x) / 2, 2)
+  })
+
+  it('carries a missing hand on past the elbow', () => {
+    const peaks = peaksOf(body())
+    peaks[9] = { ...peaks[9], score: 0 }
+    const rig = keypointsToRig(peaks)
+    expect(rig).not.toBeNull()
+    if (!rig) return
+    // Down and further out than the elbow: the arm keeps the direction it had.
+    expect(rig.handL.y).toBeGreaterThan(rig.elbowL.y)
+    expect(rig.handL.x).toBeLessThan(rig.elbowL.x)
   })
 
   it('keeps every dot inside the sticker', () => {

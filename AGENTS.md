@@ -371,6 +371,13 @@ editors still scroll, because they are long forms.
   must stay lazy: the main bundle must not carry ONNX Runtime.
 - `src/lib/pose.ts` is the pure half (`readPeaks`, `keypointsToRig`); keep it DOM
   free so `tests/pose.test.ts` runs in Node.
+- **The rig follows the joints the AI found; it must not force a standing person.**
+  There is no "head above hips" rule, and no arm is dropped by the side. A missing
+  shoulder or hip is mirrored across the body's own axis (head to hip), and a
+  missing hand or foot continues the limb in the direction the AI did find. Do not
+  snap these to `DEFAULT_RIG` — a figure in the air, sitting or lying must keep the
+  pose it was drawn in. `tests/pose.test.ts` covers an upside-down figure, arms in
+  the air, a hidden shoulder and a missing hand.
 - **Every cut-out goes through the AI** (`cutOut` in `src/lib/cutout.ts`), and the
   AI skeleton wins over `fitRig`. A drawing with no body returns `null`, logs
   "no person here", and keeps the shape guess. Never make the AI a hard gate: a
