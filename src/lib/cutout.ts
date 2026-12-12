@@ -45,7 +45,13 @@ export async function maskOfBlob(source: Blob, side = 160): Promise<Mask | null>
 export async function cutOut(
   source: HTMLCanvasElement,
   box: Box,
-  options: { rig?: boolean } = {},
+  options: {
+    rig?: boolean
+    /** Her name for the drawing, so the console line says which one was read. */
+    label?: string
+    /** Called the moment the AI starts on this drawing, so the screen can say so. */
+    onRead?: () => void
+  } = {},
 ): Promise<Cutout | null> {
   const left = Math.max(0, box.left - PADDING)
   const top = Math.max(0, box.top - PADDING)
@@ -70,7 +76,8 @@ export async function cutOut(
   // skeleton at all: she can still keep it, it just will not walk.
   const mask = await maskOfBlob(blob)
   const guess = mask ? fitRig(mask) : null
-  const aiRig = await poseRigOf(blob, 'cut-out')
+  options.onRead?.()
+  const aiRig = await poseRigOf(blob, options.label ?? 'cut-out')
   const rig: Rig | null = options.rig ? aiRig ?? guess : null
 
   return { blob, rig }

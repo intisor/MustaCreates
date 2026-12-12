@@ -4147,6 +4147,23 @@ button:active {
   padding-top: 2px;
 }
 
+/* "Reading Princess Lulu — 2 of 5, 3 left": the AI can take a second per drawing. */
+.board-keep-progress {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: #fffdf8;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.board-keep-progress strong {
+  color: var(--ink);
+}
+
 .board-done {
   display: grid;
   justify-items: center;

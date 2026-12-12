@@ -103,6 +103,9 @@ export default function Whiteboard({
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(0)
+  // Which drawing the AI is reading, and how many are left. A phone can take a
+  // second or two per drawing, and a still button looks broken.
+  const [reading, setReading] = useState<{ name: string; index: number; total: number } | null>(null)
 
   const context = () => canvasRef.current?.getContext('2d', { willReadFrequently: true }) ?? null
 
@@ -316,15 +319,26 @@ export default function Whiteboard({
     if (!canvas || drafts.length === 0) return
     setBusy(true)
     const parts: KeptPart[] = []
+    // A place is a picture, not a person: it is not read by the AI, so it does not
+    // count towards "2 of 5".
+    const total = drafts.filter((draft) => draft.kind !== 'place').length
+    let read = 0
     for (const draft of drafts) {
       if (draft.kind === 'place') {
         const blob = await squareBackdrop(canvas, draft.box)
         if (blob) parts.push({ kind: 'place', name: draft.name, blob, rig: null })
         continue
       }
-      const cutout = await cutOut(canvas, draft.box, { rig: draft.kind === 'person' })
+      read += 1
+      const index = read
+      const cutout = await cutOut(canvas, draft.box, {
+        rig: draft.kind === 'person',
+        label: draft.name,
+        onRead: () => setReading({ name: draft.name, index, total }),
+      })
       if (cutout) parts.push({ kind: draft.kind, name: draft.name, blob: cutout.blob, rig: cutout.rig })
     }
+    setReading(null)
     await onKeep(parts)
     setSaved(parts.length)
     setDrafts([])
@@ -513,6 +527,15 @@ export default function Whiteboard({
               </div>
             ))}
           </div>
+
+          {reading && (
+            <p className="board-keep-progress" role="status" aria-live="polite">
+              Reading <strong>{reading.name}</strong> — {reading.index} of {reading.total}
+              {reading.total - reading.index > 0
+                ? `, ${reading.total - reading.index} left`
+                : ', last one'}
+            </p>
+          )}
 
           <div className="board-review-actions">
             <button type="button" className="btn btn-ghost" onClick={() => setPhase('draw')}>
