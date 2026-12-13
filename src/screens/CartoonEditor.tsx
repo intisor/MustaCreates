@@ -247,6 +247,9 @@ export default function CartoonEditor({
         </div>
       </div>
 
+      {/* Sideways, the stage stays on the left and this column holds the tools. */}
+      <div className="editor-body">
+        <div className="editor-main">
       <input
         className="title-input"
         value={cartoon.title}
@@ -651,6 +654,9 @@ export default function CartoonEditor({
         </div>
       )}
 
+        </div>
+
+        <div className="editor-side">
       {selected && (
         <div className="cartoon-group">
           <div className="group-head">
@@ -901,6 +907,8 @@ export default function CartoonEditor({
         <button className="btn btn-danger btn-sm" onClick={() => setConfirming(true)}>
           Throw this cartoon away
         </button>
+      </div>
+        </div>
       </div>
     </div>
   )

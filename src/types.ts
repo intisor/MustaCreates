@@ -3,6 +3,12 @@ import type { Rig } from './lib/rig'
 export type Character = {
   id: string
   name: string
+  /**
+   * A person or an animal. Both are characters on a stage, with a skeleton and
+   * motions; the kind only decides how the drawing table files it. Absent means a
+   * person, so every character stored before animals existed still reads right.
+   */
+  kind?: 'person' | 'animal'
   age: string
   powers: string
   fear: string

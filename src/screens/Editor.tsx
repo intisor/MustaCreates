@@ -81,6 +81,8 @@ export default function Editor({
 
   return (
     <div className="editor">
+      {/* Sideways this stays put and the pages run across; stacked, it is the old page. */}
+      <div className="editor-head">
       <div className="editor-top">
         <button className="back-link" onClick={() => navigate('#/stories')}>
           ← All stories
@@ -134,6 +136,9 @@ export default function Editor({
         </div>
       )}
 
+      </div>
+
+      <div className="pages-row">
       {project.pages.map((page, index) => (
         <PageCard
           key={page.id}
@@ -153,6 +158,8 @@ export default function Editor({
       <button className="add-page" onClick={addPage}>
         + Add a page
       </button>
+
+      </div>
 
       <div className="editor-bottom">
         <button className="btn btn-ghost btn-sm" onClick={() => navigate('#/cast')}>

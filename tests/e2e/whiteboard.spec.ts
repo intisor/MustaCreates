@@ -70,7 +70,7 @@ test('a page of separate drawings comes back as separate things', async ({ page 
   await expect(thing.locator('.board-name')).toHaveValue('Thing')
 })
 
-test('kept drawings become people, objects and places she can use', async ({ page }) => {
+test('kept drawings become people, animals and places she can use', async ({ page }) => {
   await page.goto('/')
 
   await stroke(page, [0.23, 0.12], [0.23, 0.78])
@@ -87,11 +87,13 @@ test('kept drawings become people, objects and places she can use', async ({ pag
   const objects = page.locator('#things-objects').locator('xpath=ancestor::section[1]')
   const places = page.locator('#things-places').locator('xpath=ancestor::section[1]')
 
-  // One of each, and the person really is a person: she can open their sheet.
-  await expect(people.locator('.things-count')).toHaveText('1')
-  await expect(objects.locator('.things-count')).toHaveText('1')
+  // The person and the dog are both characters: a dog keeps its AI skeleton and
+  // can walk on a stage, so it is not filed away as a thing that stands still.
+  await expect(people.locator('.things-count')).toHaveText('2')
+  await expect(objects.locator('.things-count')).toHaveText('0')
   await expect(places.locator('.things-count')).toHaveText('1')
   await expect(people.locator('.thing-name', { hasText: /^Person$/ })).toBeVisible()
+  await expect(people.locator('.thing-name', { hasText: /^Animal$/ })).toBeVisible()
 })
 
 test('the page survives leaving and coming back, so a stray tap loses nothing', async ({ page }) => {

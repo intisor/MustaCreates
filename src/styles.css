@@ -4409,6 +4409,27 @@ button:active {
   min-height: 44px;
 }
 
+/* ---------- Editor panes ---------- */
+
+/*
+ * The editors are split into a stage half and a tools half so that, sideways, the
+ * tools can sit beside the stage instead of under it. Stacked, the gap and the
+ * order are exactly what they were: one column, top to bottom.
+ */
+.editor-head,
+.editor-body,
+.editor-main,
+.editor-side,
+.pages-row,
+.anim-body,
+.anim-main,
+.anim-side {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+
 /* ---------- Landscape: a phone held sideways ---------- */
 
 /*
@@ -4726,37 +4747,197 @@ button:active {
     min-height: 140px;
   }
 
+  /*
+   * Editors: the page itself never scrolls sideways. The story editor runs its
+   * pages across, and the cartoon editor keeps the stage on the left with its own
+   * scrolling column of tools on the right.
+   */
   .editor,
-  .cartoon-editor {
-    gap: 8px;
+  .cartoon-editor,
+  .animator {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
   }
 
-  /* The three tool boxes (cast, words, place) sit side by side, not in a stack. */
-  .cartoon-editor {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 12px;
+  .app.in-story .content {
+    padding-bottom: 76px;
   }
 
-  .cartoon-editor > .editor-top,
-  .cartoon-editor > .title-input,
-  .cartoon-editor > .cartoon-stage,
-  .cartoon-editor > .shot-strip-wrap,
-  .cartoon-editor > .cast-tray,
-  .cartoon-editor > .stage-actions,
-  .cartoon-editor > .keep-scene-row,
-  .cartoon-editor > .scene-name-row,
-  .cartoon-editor > .hold-row,
-  .cartoon-editor > .editor-bottom {
-    grid-column: 1 / -1;
+  .app.in-cartoon .content {
+    padding-bottom: 8px;
   }
 
   .editor-top {
     position: static;
-    padding: 4px 0 6px;
+    flex: none;
+    padding: 0;
+  }
+
+  .editor .title-input,
+  .cartoon-editor .title-input {
+    margin: 0;
+    padding: 0;
+    font-size: 20px;
+  }
+
+  .title-hint,
+  .editor-sub {
+    display: none;
+  }
+
+  .editor-head {
+    flex: none;
+    gap: 3px;
+  }
+
+  .cover-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 4px 8px;
+  }
+
+  .cover-label {
+    flex: none;
+    margin: 0;
+  }
+
+  /* A page is a card she flips across, not a long list she scrolls down. */
+  .pages-row {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    align-items: stretch;
+    overscroll-behavior: contain;
   }
 
   .page-card {
+    flex: 0 0 min(360px, 46vw);
+    margin: 0;
     padding: 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .page-card textarea {
+    min-height: 72px;
+  }
+
+  .add-page {
+    flex: 0 0 104px;
+    margin: 0;
+    min-height: 0;
+  }
+
+  .editor-bottom {
+    flex: none;
+    margin: 0;
+  }
+
+  .editor-bar {
+    padding: 5px 14px calc(5px + var(--safe-bottom));
+  }
+
+  .editor-bar .btn {
+    min-height: 40px;
+  }
+
+  .cartoon-editor .editor-top {
+    flex: none;
+  }
+
+  .editor-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .editor-main,
+  .editor-side {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    gap: 8px;
+    padding-right: 3px;
+  }
+
+  /*
+   * The stage is a square with a height of its own. Sized by the canvas alone it
+   * collapsed to the border: a percentage-width canvas with an aspect ratio has no
+   * height to give its parent, so the square came out 2 px tall and clipped.
+   */
+  .cartoon-editor .cartoon-stage {
+    width: min(100%, 40dvh);
+    aspect-ratio: 1;
+    flex: none;
+  }
+
+  .shot-thumb,
+  .shot-add {
+    flex-basis: 64px;
+  }
+
+  .timeline-head {
+    margin-bottom: 0;
+  }
+
+  .cartoon-group {
+    gap: 6px;
+  }
+
+  .cartoon-group h3 {
+    font-size: 12.5px;
+  }
+
+  .bg-chip {
+    height: 46px;
+  }
+
+  .keep-scene-row,
+  .scene-name-row,
+  .hold-row {
+    font-size: 11.5px;
+  }
+
+  /* The animator: the stage on the left, every button beside it. */
+  .animator .section-head {
+    flex: none;
+  }
+
+  .animator .section-head p {
+    margin: 0;
+    font-size: 11.5px;
+  }
+
+  .anim-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 10px;
+  }
+
+  .anim-main,
+  .anim-side {
+    min-height: 0;
+    gap: 6px;
+  }
+
+  .anim-side {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .motion-btn span {
+    display: none;
   }
 
   /* The reader is a book page: picture on the left, words on the right. */

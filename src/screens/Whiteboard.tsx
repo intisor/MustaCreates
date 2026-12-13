@@ -314,36 +314,74 @@ export default function Whiteboard({
     )
   }
 
+  /**
+   * Keeps everything on the review card, and never strands her if it cannot.
+   *
+   * A cut-out, a crop or a save can fail (a full disk, a drawing too big, a phone
+   * that runs out of memory). Whatever fails is counted, the rest are still kept,
+   * and a failure leaves her on the review cards with her page untouched, so one
+   * tap tries again. The button must never stay on "Keeping…".
+   */
   const keepParts = async () => {
     const canvas = canvasRef.current
     if (!canvas || drafts.length === 0) return
     setBusy(true)
+    setNote('')
     const parts: KeptPart[] = []
+    let failed = 0
     // A place is a picture, not a person: it is not read by the AI, so it does not
     // count towards "2 of 5".
     const total = drafts.filter((draft) => draft.kind !== 'place').length
     let read = 0
-    for (const draft of drafts) {
-      if (draft.kind === 'place') {
-        const blob = await squareBackdrop(canvas, draft.box)
-        if (blob) parts.push({ kind: 'place', name: draft.name, blob, rig: null })
-        continue
+    try {
+      for (const draft of drafts) {
+        try {
+          if (draft.kind === 'place') {
+            const blob = await squareBackdrop(canvas, draft.box)
+            if (!blob) {
+              failed += 1
+              continue
+            }
+            parts.push({ kind: 'place', name: draft.name, blob, rig: null })
+            continue
+          }
+          read += 1
+          const index = read
+          const cutout = await cutOut(canvas, draft.box, {
+            // People and animals both keep the AI skeleton; a thing stands still.
+            rig: draft.kind === 'person' || draft.kind === 'animal',
+            label: draft.name,
+            onRead: () => setReading({ name: draft.name, index, total }),
+          })
+          if (!cutout) {
+            failed += 1
+            continue
+          }
+          parts.push({ kind: draft.kind, name: draft.name, blob: cutout.blob, rig: cutout.rig })
+        } catch {
+          failed += 1
+        }
       }
-      read += 1
-      const index = read
-      const cutout = await cutOut(canvas, draft.box, {
-        rig: draft.kind === 'person',
-        label: draft.name,
-        onRead: () => setReading({ name: draft.name, index, total }),
-      })
-      if (cutout) parts.push({ kind: draft.kind, name: draft.name, blob: cutout.blob, rig: cutout.rig })
+      if (parts.length === 0) throw new Error('nothing could be kept')
+      await onKeep(parts)
+      setSaved(parts.length)
+      setDrafts([])
+      setNote(
+        failed === 0
+          ? ''
+          : `${failed} ${failed === 1 ? 'drawing' : 'drawings'} could not be kept. Your page is still here — try again?`,
+      )
+      setPhase('kept')
+    } catch {
+      setNote(
+        parts.length === 0
+          ? 'I could not keep that. Your page is still here — try again?'
+          : 'I could not save them all. Your page is still here — try again?',
+      )
+    } finally {
+      setReading(null)
+      setBusy(false)
     }
-    setReading(null)
-    await onKeep(parts)
-    setSaved(parts.length)
-    setDrafts([])
-    setBusy(false)
-    setPhase('kept')
   }
 
   return (

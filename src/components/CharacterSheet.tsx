@@ -30,6 +30,8 @@ export default function CharacterSheet({ character, onClose, onSave, onDelete }:
   const [fear, setFear] = useState(character?.fear ?? '')
   const [notes, setNotes] = useState(character?.notes ?? '')
   const [sprite, setSprite] = useState<Blob | null>(character?.sprite ?? null)
+  // The picture this character already had, so a new one can drop its old bones.
+  const [originalSprite] = useState(character?.sprite ?? null)
   // Details stay folded away so a new character is two taps, not a form.
   const [details, setDetails] = useState(Boolean(character?.age || character?.powers || character?.fear || character?.notes))
   // Only a freshly picked photo can be re-cut; a drawing is already transparent.
@@ -86,6 +88,10 @@ export default function CharacterSheet({ character, onClose, onSave, onDelete }:
 
   const save = () => {
     const now = Date.now()
+    // A new drawing (or a photo) has new proportions. Keeping the old skeleton
+    // would bend limbs that are no longer there, so both the bones and the saved
+    // pose go back to the Animator, which fits a fresh skeleton to the new ink.
+    const pictureChanged = sprite !== originalSprite
     onSave({
       id: character?.id ?? crypto.randomUUID(),
       name: name.trim() || pickName([]),
@@ -93,9 +99,10 @@ export default function CharacterSheet({ character, onClose, onSave, onDelete }:
       powers: powers.trim(),
       fear: fear.trim(),
       notes: notes.trim(),
+      ...(character?.kind ? { kind: character.kind } : {}),
       sprite,
-      rig: character?.rig ?? null,
-      pose: character?.pose ?? null,
+      rig: pictureChanged ? null : character?.rig ?? null,
+      pose: pictureChanged ? null : character?.pose ?? null,
       createdAt: character?.createdAt ?? now,
       updatedAt: now,
     })

@@ -18,6 +18,7 @@ npm run build        # tsc --noEmit && vite build  (must be green before finishi
 npm test             # vitest run
 npm run test:e2e     # playwright test (msedge, port 4175)
 npm run smoke        # checks the built bundle is served
+npm run deploy       # build, then upload dist to Cloudflare Pages (mustacreates)
 npm run verify       # build + test + smoke + e2e
 ```
 
@@ -84,7 +85,11 @@ menu. She dumps everything on one sheet, taps **Cut it up**, and
 shape rules) returns separate parts. Kinds are shape guesses she overrules with one
 tap; nothing is ever lost. `src/lib/cutout.ts` crops each part to a transparent
 sticker, fitting a rig only when it looks like a person. Keeping them writes a
-`Character`, `Prop` or `Backdrop` in one pass (`keepDrawing` in `App.tsx`).
+`Character`, `Prop` or `Backdrop` in one pass (`keepDrawing` in `App.tsx`). An
+**animal is a character** (`Character.kind: 'animal'`), not a prop: it keeps the
+skeleton the AI found, so a dog can walk and dance. A thing is a prop. If any
+part cannot be cropped or saved, `keepParts` counts it, keeps the rest, and stays
+on the review cards so one tap retries; the button never sticks on "Keeping…".
 The page is kept in `sessionStorage` under `mustacreates-page`, so leaving loses
 nothing. `#/stories` is the Shelf in its stories mode; editors and the reader go
 back there, not to the table.
@@ -267,6 +272,9 @@ loaded). The animation stage is a 640 px canvas with a 9x11 skinning grid
 - Character details (age, powers, fear, notes) are optional and collapsed behind
   "More about her" in `CharacterSheet`. A blank name gets a friendly name from
   `NAME_DECK`, never "Unnamed".
+- Replacing a character's drawing drops its `rig` and `pose` on save: old bones on
+  a new picture bend limbs that are not there. The Animator then fits a fresh
+  skeleton.
 
 ## Her world
 
@@ -349,8 +357,13 @@ phone. The manifest asks for `"orientation": "landscape"`, and a single block at
 the end of `styles.css` (`orientation: landscape` and `max-height: 620px`) makes
 the shell `height: 100dvh` with the page scrolling inside `.content`. Measured at
 844 x 390, these fit with no page scroll: the drawing table, the story shelf, the
-cartoon shelf, the reader and the player. "Your things" is 357/342 and the
-editors still scroll, because they are long forms.
+cartoon shelf, the reader, the player, the story editor, the cartoon editor and
+the animator. The editors keep the page itself still: the story editor runs its
+pages across in a row (`Editor.tsx` wraps them in `.pages-row`), and the cartoon
+editor and the animator put the stage on the left and scroll only their own tools
+column (`.editor-body` / `.editor-main` / `.editor-side`, `.anim-body` /
+`.anim-main` / `.anim-side`). Keep those wrappers; without them the tools stack
+under the stage and the page scrolls again.
 
 - Do not put `.content` back under `margin: 0 auto` without a width: as a column
   flex item, auto side margins shrink it to its content (it became 418 px wide
@@ -361,10 +374,20 @@ editors still scroll, because they are long forms.
 
 ## The drawing AI
 
-- `public/models/drawn-humanoid-pose.onnx` is a 17-keypoint COCO pose model,
+- `assets/models/drawn-humanoid-pose.onnx` is a 17-keypoint COCO pose model,
   input `[1, 3, 256, 192]`, output `heatmaps [1, 17, 64, 48]`. It is ignored by Git
   (63 MB); `public/ort` (the ONNX Runtime wasm) is copied from `node_modules` by
   `scripts/copy-ort.mjs`, which runs before `dev` and `build`.
+- Cloudflare Pages refuses any single file over 25 MiB, so
+  `scripts/stage-model.mjs` (also run by `predev`/`prebuild`) splits the model into
+  ~20 MB parts plus `public/models/manifest.json`. `poseModel.ts` fetches the parts
+  in order and joins them before inference, and `npm run smoke` asserts every part
+  is served and under the cap. Never put the whole .onnx back in `public/`.
+- The service worker must not cache `/models/`: the AI already keeps the joined
+  model in Cache Storage `mustacreates-ai-v1`, so caching the parts as well would
+  double the 63 MB on the phone.
+- The CI build downloads the model from the `model-v1` release asset, so a
+  deployment made from a clean clone still carries the AI.
 - `src/lib/poseModel.ts` downloads the model once with a `ReadableStream`, writes
   each 10% step to the console as `[AI] model 40% — 24.8 MB of 62.6 MB`, keeps the
   file in Cache Storage `mustacreates-ai-v1`, and reuses one session. `loadPoseModel`

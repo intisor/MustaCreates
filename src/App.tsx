@@ -524,11 +524,20 @@ export default function App() {
     for (const part of parts) {
       const name =
         part.name.trim() ||
-        (part.kind === 'person' ? 'Someone' : part.kind === 'place' ? 'A place' : 'A thing')
-      if (part.kind === 'person') {
+        (part.kind === 'person'
+          ? 'Someone'
+          : part.kind === 'animal'
+            ? 'An animal'
+            : part.kind === 'place'
+              ? 'A place'
+              : 'A thing')
+      // An animal is a character too: it keeps the skeleton the AI found, so a dog
+      // can walk, jump and dance on a stage instead of standing still like a prop.
+      if (part.kind === 'person' || part.kind === 'animal') {
         people.push({
           id: crypto.randomUUID(),
           name,
+          ...(part.kind === 'animal' ? { kind: 'animal' as const } : {}),
           age: '',
           powers: '',
           fear: '',
@@ -901,7 +910,11 @@ export default function App() {
   }
 
   return (
-    <div className={`app ${project || cartoon ? 'in-editor' : ''}`}>
+    <div
+      className={`app ${
+        project ? 'in-editor in-story' : cartoon ? 'in-editor in-cartoon' : ''
+      }`}
+    >
       <header className="topbar">
         <a className="brand" href="#/">
           <span className="mark" aria-hidden="true">

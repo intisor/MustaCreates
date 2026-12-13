@@ -94,8 +94,8 @@ export default function World({
 
       <Group
         id="things-people"
-        title="People"
-        hint="Everyone who can act, talk and dance."
+        title="People and animals"
+        hint="Everyone who can act, talk and dance — a dog and a cat too."
         count={characters.length}
       >
         <div className="things-grid">

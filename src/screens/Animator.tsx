@@ -176,6 +176,8 @@ export default function Animator({ characters, selectedId, onSelect, onRig, onPo
         </div>
       )}
 
+      <div className="anim-body">
+        <div className="anim-main">
       <div className="anim-stage">
         <AnimStage
           sprite={character.sprite}
@@ -200,6 +202,10 @@ export default function Animator({ characters, selectedId, onSelect, onRig, onPo
         )}
       </div>
 
+        </div>
+
+        {/* Sideways every control sits beside the stage, so nothing scrolls the page. */}
+        <div className="anim-side">
       <div className="motion-group">
         <h3>Any drawing</h3>
         <div className="motion-row" role="group" aria-label="Whole-image motions">
@@ -321,6 +327,8 @@ export default function Animator({ characters, selectedId, onSelect, onRig, onPo
           : `${character.name.trim() || 'This character'} moves as one piece until you add bones.`}{' '}
         {MOTIONS.length} motions in all.
       </p>
+        </div>
+      </div>
     </section>
   )
 }
