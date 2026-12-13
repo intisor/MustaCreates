@@ -63,14 +63,20 @@ export type Layout = {
   rig: Rig
 }
 
-export function makeLayout(bitmap: ImageBitmap, rig: Rig, mask?: Mask | null): Layout {
+export function makeLayout(
+  bitmap: ImageBitmap,
+  rig: Rig,
+  mask?: Mask | null,
+  columns = 9,
+  rows = 11,
+): Layout {
   const span = STAGE * (1 - MARGIN * 2)
   const scale = Math.min(span / bitmap.width, span / bitmap.height)
   const width = bitmap.width * scale
   const height = bitmap.height * scale
   // Meshing only where the ink is keeps blank paper out of the rig: it has no
   // business being dragged around by a bone.
-  const mesh = buildMesh(rig, 9, 11, mask)
+  const mesh = buildMesh(rig, columns, rows, mask)
   return {
     bitmap,
     box: { x: (STAGE - width) / 2, y: (STAGE - height) / 2, width, height },

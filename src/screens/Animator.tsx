@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Character } from '../types'
 import { blobUrl } from '../lib/blobUrl'
 import { DEFAULT_RIG, fitRig, readRig, type Rig } from '../lib/rig'
+import { poseRigOf } from '../lib/poseModel'
 import { MOTIONS, motionByName, motionsFor, poseAt, type MotionName } from '../lib/motions'
 import AnimStage from '../components/AnimStage'
 import { maskOfSprite, poseToPng, type Layout } from '../components/stage'
@@ -52,10 +53,10 @@ export default function Animator({ characters, selectedId, onSelect, onRig, onPo
     let alive = true
     setRig(DEFAULT_RIG)
     setHasBones(false)
-    void maskOfSprite(character.sprite)
-      .then((mask) => {
+    void Promise.all([poseRigOf(character.sprite, character.name), maskOfSprite(character.sprite)])
+      .then(([aiRig, mask]) => {
         if (!alive) return
-        const fitted = fitRig(mask)
+        const fitted = aiRig ?? fitRig(mask)
         // A crown or a cape has no readable body, so it stays whole-image only.
         setHasBones(Boolean(fitted))
         if (fitted) setRig(fitted)
@@ -99,8 +100,11 @@ export default function Animator({ characters, selectedId, onSelect, onRig, onPo
     setFitting(true)
     setNote('')
     try {
-      const mask = await maskOfSprite(character.sprite)
-      const fitted = fitRig(mask)
+      const [aiRig, mask] = await Promise.all([
+        poseRigOf(character.sprite, character.name),
+        maskOfSprite(character.sprite),
+      ])
+      const fitted = aiRig ?? fitRig(mask)
       if (!fitted) {
         // A cape or a crown has no body to bend. Rather than forcing a broken
         // skeleton, let her drag the default one into place if she wants to.

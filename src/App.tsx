@@ -35,7 +35,7 @@ import { makeZip } from './lib/zip'
 import { newStoryPage, removeCharacterFromProjects } from './lib/pages'
 import { slugify } from './lib/slug'
 import { storyTitle } from './lib/title'
-import { warmPoseModel } from './lib/poseModel'
+import { getAiStatus, subscribeAiStatus, warmPoseModel, type AiStatus } from './lib/poseModel'
 import Shelf from './screens/Shelf'
 import Cartoons from './screens/Cartoons'
 import CartoonEditor from './screens/CartoonEditor'
@@ -101,6 +101,10 @@ export default function App() {
   const history = useRef(new Map<string, { past: Cartoon[]; last: number }>())
   const saveTimers = useRef(new Map<string, number>())
   const toastTimer = useRef(0)
+
+  const [aiStatus, setAiStatus] = useState<AiStatus>(() => getAiStatus())
+
+  useEffect(() => subscribeAiStatus(setAiStatus), [])
 
   useEffect(() => {
     let alive = true
@@ -896,6 +900,7 @@ export default function App() {
       <>
         <Whiteboard
           name={author}
+          aiStatus={aiStatus}
           onCreateCartoon={() => void createCartoon()}
           onCreateStory={() => void createProject()}
           onKeep={keepDrawing}
@@ -925,6 +930,23 @@ export default function App() {
             <span className="brand-sub">cartoon studio</span>
           </span>
         </a>
+        {aiStatus.state !== 'idle' && (
+          <span
+            className={`ai-pill ai-pill-${aiStatus.state}`}
+            role="status"
+            aria-live="polite"
+          >
+            {aiStatus.state === 'downloading'
+              ? `Getting AI ready… ${aiStatus.percent}%`
+              : aiStatus.state === 'scanning'
+                ? 'Scanning…'
+                : aiStatus.state === 'ready'
+                  ? aiStatus.scanned === 'rig'
+                    ? '🦴 Skeleton ready'
+                    : 'AI ready'
+                  : 'AI offline'}
+          </span>
+        )}
         <button
           className="icon-btn"
           onClick={() => setSheet({ kind: 'settings' })}

@@ -10,7 +10,7 @@
  */
 
 import type { Character } from '../types'
-import { DEFAULT_RIG, buildMesh, fitRig, readRig, type Rig } from '../lib/rig'
+import { DEFAULT_RIG, fitRig, readRig, type Rig } from '../lib/rig'
 import { makeLayout, maskOfSprite, type Layout } from './stage'
 
 export type ActorAsset = {
@@ -71,8 +71,7 @@ export class ActorAssets {
       }
       const useBones = Boolean(resolved)
       const settled = resolved ?? DEFAULT_RIG
-      const layout = makeLayout(bitmap, settled, mask)
-      layout.mesh = buildMesh(settled, SCENE_COLUMNS, SCENE_ROWS, mask)
+      const layout = makeLayout(bitmap, settled, mask, SCENE_COLUMNS, SCENE_ROWS)
       return { layout, hasBones: useBones, fitted, bitmap }
     } catch {
       return { layout: null, hasBones: false, fitted: false, bitmap: null }

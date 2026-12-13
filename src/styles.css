@@ -5013,3 +5013,29 @@ button:active {
     padding: 8px 10px;
   }
 }
+
+/* AI status pill in topbar */
+.ai-pill {
+  margin-left: auto;
+  margin-right: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  background: rgba(108, 77, 224, 0.1);
+  color: #5336c7;
+}
+.ai-pill-scanning {
+  background: rgba(108, 77, 224, 0.18);
+  color: #3d21a8;
+}
+.ai-pill-ready {
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+.ai-pill-error {
+  background: rgba(220, 38, 38, 0.1);
+  color: #b91c1c;
+}

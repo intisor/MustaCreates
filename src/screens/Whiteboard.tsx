@@ -9,6 +9,7 @@ import {
   type Point,
 } from '../lib/sketch'
 import { findParts, nextKind, partLabel, type Box, type PartKind } from '../lib/whiteboard'
+import type { AiStatus } from '../lib/poseModel'
 import { cutOut, squareBackdrop } from '../lib/cutout'
 
 /**
@@ -43,6 +44,7 @@ type Draft = {
 type Props = {
   /** Her name, so the page can say hello instead of feeling like a tool. */
   name: string
+  aiStatus?: AiStatus
   onCreateCartoon: () => void
   onCreateStory: () => void
   onKeep: (parts: KeptPart[]) => Promise<void> | void
@@ -80,6 +82,7 @@ const KIND_WORD: Record<PartKind, string> = {
  */
 export default function Whiteboard({
   name,
+  aiStatus,
   onCreateCartoon,
   onCreateStory,
   onKeep,
@@ -424,6 +427,23 @@ export default function Whiteboard({
             <span aria-hidden="true">✎</span>
             <span className="board-link-word">Things</span>
           </button>
+          {aiStatus && aiStatus.state !== 'idle' && (
+            <span
+              className={`ai-pill ai-pill-${aiStatus.state}`}
+              role="status"
+              aria-live="polite"
+            >
+              {aiStatus.state === 'downloading'
+                ? `Getting AI ready… ${aiStatus.percent}%`
+                : aiStatus.state === 'scanning'
+                  ? 'Scanning…'
+                  : aiStatus.state === 'ready'
+                    ? aiStatus.scanned === 'rig'
+                      ? '🦴 Skeleton ready'
+                      : 'AI ready'
+                    : 'AI offline'}
+            </span>
+          )}
           <button
             type="button"
             className="btn btn-ghost btn-sm board-gear"

@@ -96,9 +96,9 @@ export const BONE_LIMITS: Record<Bone, number> = {
   spine: 22,
   neck: 20,
   head: 28,
-  armL: 80,
+  armL: 115,
   forearmL: 70,
-  armR: 80,
+  armR: 115,
   forearmR: 70,
   thighL: 45,
   shinL: 38,
@@ -462,10 +462,19 @@ export function buildMesh(rig: Rig, columns = 9, rows = 11, mask?: Mask | null):
       const point = { x: column / columns, y: row / rows }
       rest.push(point)
 
-      const ranked = BONES.map((bone) => ({
-        bone: bone.name,
-        distance: distanceToSegment(point, rig[bone.from], rig[bone.to]),
-      })).sort((a, b) => a.distance - b.distance)
+      const headRadius = Math.max(
+        0.08,
+        Math.hypot(rig.head.x - rig.neck.x, rig.head.y - rig.neck.y) * 1.15,
+      )
+      const inHead =
+        Math.hypot(point.x - rig.head.x, point.y - rig.head.y) <= headRadius
+      const ranked = BONES.map((bone) => {
+        let distance = distanceToSegment(point, rig[bone.from], rig[bone.to])
+        // A drawn head is wide; keep its cheeks/ears on the head bone instead of
+        // letting the collarbones split the circle.
+        if (bone.name === 'head' && inHead) distance *= 0.45
+        return { bone: bone.name, distance }
+      }).sort((a, b) => a.distance - b.distance)
 
       // The nearest bone always owns the vertex. A second bone may only join in if
       // it is in the same chain, so a knee blends with its thigh and never with the

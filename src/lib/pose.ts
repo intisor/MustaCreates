@@ -132,19 +132,28 @@ export function keypointsToRig(peaks: Peak[]): Rig | null {
     const peak = peaks[POSE_KEYPOINTS.indexOf(name)]
     return peak && peak.score >= MIN_SCORE ? peak : null
   }
-  const first = (...names: PoseKeypoint[]): Peak | null => {
-    for (const name of names) {
-      const peak = sure(name)
-      if (peak) return peak
-    }
-    return null
-  }
 
   const shoulderL = sure('leftShoulder')
   const shoulderR = sure('rightShoulder')
   const hipL = sure('leftHip')
   const hipR = sure('rightHip')
-  const head = first('nose', 'leftEye', 'rightEye', 'leftEar', 'rightEar')
+  const face = (['nose', 'leftEye', 'rightEye', 'leftEar', 'rightEar'] as const)
+    .map(sure)
+    .filter((peak): peak is Peak => peak !== null)
+  const head =
+    face.length > 0
+      ? (() => {
+          let sumX = 0
+          let sumY = 0
+          let total = 0
+          for (const peak of face) {
+            sumX += peak.x * peak.score
+            sumY += peak.y * peak.score
+            total += peak.score
+          }
+          return { x: sumX / total, y: sumY / total, score: total / face.length }
+        })()
+      : null
   if (!head) return null
   if (!shoulderL && !shoulderR) return null
   if (!hipL && !hipR) return null
@@ -192,6 +201,19 @@ export function keypointsToRig(peaks: Peak[]): Rig | null {
   // Head and hips on top of each other is a blot, not a body.
   if (Math.hypot(hips.x - head.x, hips.y - head.y) < 0.08) return null
 
+  // Motions (like `wave`) expect `L` on the viewer's left and `R` on the
+  // viewer's right (matching `DEFAULT_RIG`), whereas COCO outputs anatomical
+  // left/right. If the shoulders sit on the opposite sides of the body axis,
+  // swap L and R so `wave` raises the arm up instead of swinging it down.
+  const cross =
+    (hips.x - head.x) * (shoulderRight.y - shoulderLeft.y) -
+    (hips.y - head.y) * (shoulderRight.x - shoulderLeft.x)
+  const flipped = cross > 0
+  const sL = flipped ? shoulderRight : shoulderLeft
+  const sR = flipped ? shoulderLeft : shoulderRight
+  const hL = flipped ? hipRight : hipLeft
+  const hR = flipped ? hipLeft : hipRight
+
   const chest = between(neck, hips, 0.25)
 
   const arm = (
@@ -223,20 +245,36 @@ export function keypointsToRig(peaks: Peak[]): Rig | null {
     return { knee: kneeAt, foot: along(kneeAt, thigh, 0.22) }
   }
 
-  const leftArm = arm(shoulderLeft, 'leftElbow', 'leftWrist')
-  const rightArm = arm(shoulderRight, 'rightElbow', 'rightWrist')
-  const leftLeg = leg(hipLeft, 'leftKnee', 'leftAnkle')
-  const rightLeg = leg(hipRight, 'rightKnee', 'rightAnkle')
+  const leftArm = arm(
+    sL,
+    flipped ? 'rightElbow' : 'leftElbow',
+    flipped ? 'rightWrist' : 'leftWrist',
+  )
+  const rightArm = arm(
+    sR,
+    flipped ? 'leftElbow' : 'rightElbow',
+    flipped ? 'leftWrist' : 'rightWrist',
+  )
+  const leftLeg = leg(
+    hL,
+    flipped ? 'rightKnee' : 'leftKnee',
+    flipped ? 'rightAnkle' : 'leftAnkle',
+  )
+  const rightLeg = leg(
+    hR,
+    flipped ? 'leftKnee' : 'rightKnee',
+    flipped ? 'leftAnkle' : 'rightAnkle',
+  )
 
   const rig: Rig = {
     hips,
     chest,
     neck,
     head,
-    shoulderL: shoulderLeft,
+    shoulderL: sL,
     elbowL: leftArm.elbow,
     handL: leftArm.hand,
-    shoulderR: shoulderRight,
+    shoulderR: sR,
     elbowR: rightArm.elbow,
     handR: rightArm.hand,
     kneeL: leftLeg.knee,

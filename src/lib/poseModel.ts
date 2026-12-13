@@ -37,6 +37,33 @@ const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
 let session: Promise<InferenceSession> | null = null
 
+export type AiStatus =
+  | { state: 'idle' }
+  | { state: 'downloading'; percent: number }
+  | { state: 'ready'; scanned?: 'rig' | 'shape' }
+  | { state: 'scanning'; label: string }
+  | { state: 'error' }
+
+let currentStatus: AiStatus = { state: 'idle' }
+const statusListeners = new Set<(status: AiStatus) => void>()
+
+function setAiStatus(next: AiStatus): void {
+  currentStatus = next
+  for (const listener of statusListeners) listener(next)
+}
+
+export function getAiStatus(): AiStatus {
+  return currentStatus
+}
+
+export function subscribeAiStatus(listener: (status: AiStatus) => void): () => void {
+  statusListeners.add(listener)
+  listener(currentStatus)
+  return () => {
+    statusListeners.delete(listener)
+  }
+}
+
 /**
  * True when this browser can run the model at all.
  *
@@ -172,6 +199,7 @@ async function modelBytes(): Promise<ArrayBuffer> {
       chunks.push(value)
       received += value.byteLength
       const percent = Math.min(100, Math.floor((received / total) * 100))
+      setAiStatus({ state: 'downloading', percent })
       // Ten lines, not one per network chunk: the console stays readable.
       if (percent >= said + 10 || percent === 100) {
         said = percent
@@ -211,9 +239,11 @@ export function loadPoseModel(): Promise<InferenceSession> {
         graphOptimizationLevel: 'all',
       })
       log('AI ready — every drawing is checked from now on')
+      setAiStatus({ state: 'ready' })
       return created
     })().catch((error) => {
       session = null
+      setAiStatus({ state: 'error' })
       log('AI could not start, drawings fall back to the shape guess:', error)
       throw error
     })
@@ -221,8 +251,19 @@ export function loadPoseModel(): Promise<InferenceSession> {
   return session
 }
 
-/** Draws the sticker on white at the model's input size and returns its pixels. */
-function inputOf(bitmap: ImageBitmap): Float32Array | null {
+const IMAGENET_MEAN = [0.485, 0.456, 0.406] as const
+const IMAGENET_STD = [0.229, 0.224, 0.225] as const
+const LETTERBOX_PAD = 0.1
+
+/**
+ * Draws the sticker on white with aspect-ratio-preserving padding, normalizes
+ * with ImageNet mean/std (matching the ResNet-50 MMPose training pipeline), and
+ * returns the tensor buffer plus the normalized placement box inside 192×256.
+ */
+function inputOf(bitmap: ImageBitmap): {
+  input: Float32Array
+  box: { x: number; y: number; w: number; h: number }
+} | null {
   const canvas = document.createElement('canvas')
   canvas.width = INPUT_WIDTH
   canvas.height = INPUT_HEIGHT
@@ -231,16 +272,36 @@ function inputOf(bitmap: ImageBitmap): Float32Array | null {
   // The model was trained on paper, not on transparency: white is the page.
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, INPUT_WIDTH, INPUT_HEIGHT)
-  context.drawImage(bitmap, 0, 0, INPUT_WIDTH, INPUT_HEIGHT)
+
+  const availW = INPUT_WIDTH * (1 - LETTERBOX_PAD * 2)
+  const availH = INPUT_HEIGHT * (1 - LETTERBOX_PAD * 2)
+  const scale = Math.min(availW / Math.max(1, bitmap.width), availH / Math.max(1, bitmap.height))
+  const drawW = bitmap.width * scale
+  const drawH = bitmap.height * scale
+  const drawX = (INPUT_WIDTH - drawW) / 2
+  const drawY = (INPUT_HEIGHT - drawH) / 2
+  context.drawImage(bitmap, drawX, drawY, drawW, drawH)
+
   const image = context.getImageData(0, 0, INPUT_WIDTH, INPUT_HEIGHT)
   const pixels = INPUT_WIDTH * INPUT_HEIGHT
   const input = new Float32Array(pixels * 3)
   for (let index = 0; index < pixels; index += 1) {
-    input[index] = image.data[index * 4] / 255
-    input[pixels + index] = image.data[index * 4 + 1] / 255
-    input[pixels * 2 + index] = image.data[index * 4 + 2] / 255
+    const r = image.data[index * 4] / 255
+    const g = image.data[index * 4 + 1] / 255
+    const b = image.data[index * 4 + 2] / 255
+    input[index] = (r - IMAGENET_MEAN[0]) / IMAGENET_STD[0]
+    input[pixels + index] = (g - IMAGENET_MEAN[1]) / IMAGENET_STD[1]
+    input[pixels * 2 + index] = (b - IMAGENET_MEAN[2]) / IMAGENET_STD[2]
   }
-  return input
+  return {
+    input,
+    box: {
+      x: drawX / INPUT_WIDTH,
+      y: drawY / INPUT_HEIGHT,
+      w: drawW / INPUT_WIDTH,
+      h: drawH / INPUT_HEIGHT,
+    },
+  }
 }
 
 /**
@@ -251,14 +312,15 @@ function inputOf(bitmap: ImageBitmap): Float32Array | null {
  */
 export async function poseRigOf(blob: Blob, label = 'drawing'): Promise<Rig | null> {
   if (!aiUsable()) return null
+  setAiStatus({ state: 'scanning', label })
   try {
     const [ort, ready] = await Promise.all([import('onnxruntime-web'), loadPoseModel()])
     const bitmap = await createImageBitmap(blob)
-    const input = inputOf(bitmap)
+    const prepared = inputOf(bitmap)
     bitmap.close()
-    if (!input) return null
+    if (!prepared) return null
 
-    const tensor = new ort.Tensor('float32', input, [1, 3, INPUT_HEIGHT, INPUT_WIDTH])
+    const tensor = new ort.Tensor('float32', prepared.input, [1, 3, INPUT_HEIGHT, INPUT_WIDTH])
     const started = performance.now()
     const result = await ready.run({ input: tensor })
     const heatmaps = result.heatmaps
@@ -277,7 +339,11 @@ export async function poseRigOf(blob: Blob, label = 'drawing'): Promise<Rig | nu
       width: width || OUTPUT_WIDTH,
       height: height || OUTPUT_HEIGHT,
     }
-    const peaks = readPeaks(maps)
+    const peaks = readPeaks(maps).map((peak) => ({
+      ...peak,
+      x: Math.min(1, Math.max(0, (peak.x - prepared.box.x) / prepared.box.w)),
+      y: Math.min(1, Math.max(0, (peak.y - prepared.box.y) / prepared.box.h)),
+    }))
     const sure = peaks.filter((peak) => peak.score >= 0.2).length
     const rig = keypointsToRig(peaks)
     const took = Math.round(performance.now() - started)
@@ -285,9 +351,11 @@ export async function poseRigOf(blob: Blob, label = 'drawing'): Promise<Rig | nu
       `${label}: ${sure} of ${count} body points found in ${took} ms — ` +
         (rig ? 'skeleton fitted by the AI' : 'no person here, keeping the shape guess'),
     )
+    setAiStatus({ state: 'ready', scanned: rig ? 'rig' : 'shape' })
     return rig
   } catch (error) {
     log(`could not read ${label}, keeping the shape guess:`, error)
+    if (session) setAiStatus({ state: 'ready' })
     return null
   }
 }
