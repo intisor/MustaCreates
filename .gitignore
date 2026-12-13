@@ -10,5 +10,6 @@ artifacts
 download
 .freecode
 .freecode-source-ready
+assets/models
 public/models
 public/ort

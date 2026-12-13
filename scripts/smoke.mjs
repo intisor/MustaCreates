@@ -125,6 +125,34 @@ try {
   check('worker handles fetches', serviceWorker.text.includes("addEventListener('fetch'"))
   check('worker caches assets', serviceWorker.text.includes('caches.open'))
 
+  // The model is split because Cloudflare Pages refuses a single file over 25 MiB.
+  const modelManifest = await get('/models/manifest.json')
+  if (modelManifest.status === 404) {
+    console.log('SKIP  AI model checks (no model staged in this build)')
+  } else {
+    check(
+      'serves the AI model manifest',
+      modelManifest.status === 200 && modelManifest.type.includes('json'),
+      `${modelManifest.status} ${modelManifest.type}`,
+    )
+    const model = JSON.parse(modelManifest.text)
+    const parts = Array.isArray(model.parts) ? model.parts : []
+    check('AI model is published as parts', parts.length > 0, `${parts.length} part(s)`)
+    let served = 0
+    for (const part of parts) {
+      const response = await get(part)
+      check(
+        `serves ${part} under the Pages file cap`,
+        response.status === 200 &&
+          response.buffer.length > 0 &&
+          response.buffer.length <= 25 * 1024 * 1024,
+        `${response.buffer.length} bytes`,
+      )
+      served += response.buffer.length
+    }
+    check('the parts add up to the whole model', served === model.bytes, `${served} of ${model.bytes}`)
+  }
+
   const missing = await get('/definitely-not-a-file')
   check('returns 404 for unknown paths', missing.status === 404, String(missing.status))
 } catch (error) {

@@ -28,6 +28,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
 
+  // The AI keeps its own copy of the model in `mustacreates-ai-v1`, already joined
+  // from its parts. Caching those parts here too would put 126 MB on the phone.
+  if (url.pathname.startsWith('/models/')) return
+
   if (request.mode === 'navigate') {
     event.respondWith(
       (async () => {

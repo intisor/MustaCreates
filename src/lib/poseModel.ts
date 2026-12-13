@@ -1,10 +1,14 @@
 /**
  * The AI that reads a drawing.
  *
- * A small pose model (`/models/drawn-humanoid-pose.onnx`, about 63 MB) runs on
- * this phone with ONNX Runtime Web. It never calls a server, so the app stays
- * offline-first: the model downloads once, is kept in the browser's cache, and
- * from then on every drawing is checked with no network at all.
+ * A small pose model (about 63 MB) runs on this phone with ONNX Runtime Web. It
+ * never calls a server, so the app stays offline-first: the model downloads once,
+ * is kept in the browser's cache, and from then on every drawing is checked with
+ * no network at all.
+ *
+ * Cloudflare Pages refuses a single file over 25 MiB, so `scripts/stage-model.mjs`
+ * publishes the model as parts under `/models/` plus a manifest. They are fetched
+ * in order and joined here, so the rest of the app never sees the split.
  *
  * Every drawing goes through it (see `cutOut`), and the download is written to the
  * console line by line so a slow phone never looks stuck.
@@ -14,7 +18,9 @@ import type { InferenceSession } from 'onnxruntime-web'
 import { keypointsToRig, readPeaks, type Heatmaps } from './pose'
 import type { Rig } from './rig'
 
+/** Also the Cache Storage key that holds the joined model. */
 const MODEL_URL = '/models/drawn-humanoid-pose.onnx'
+const MODEL_MANIFEST = '/models/manifest.json'
 /** Roughly what the file is; used only to show a percentage before the first byte. */
 const MODEL_BYTES = 65_652_166
 const CACHE_NAME = 'mustacreates-ai-v1'
@@ -62,11 +68,26 @@ async function cacheStore(): Promise<Cache | null> {
   }
 }
 
+type ModelManifest = { bytes?: number; parts?: string[] }
+
+/** The build's part list, or `null` when an older deploy published one file. */
+async function readManifest(): Promise<ModelManifest | null> {
+  try {
+    const response = await fetch(MODEL_MANIFEST, { cache: 'no-cache' })
+    if (!response.ok) return null
+    const manifest = (await response.json()) as ModelManifest
+    return Array.isArray(manifest.parts) && manifest.parts.length > 0 ? manifest : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Downloads the model, logging bytes as they arrive.
  *
  * The copy is written to Cache Storage as it finishes, so the next visit reads it
- * from the phone and logs "saved copy" instead of downloading again.
+ * from the phone and logs "saved copy" instead of downloading again. The saved
+ * copy is the joined model, so a phone never keeps the parts as well.
  */
 async function modelBytes(): Promise<ArrayBuffer> {
   const cache = await cacheStore()
@@ -76,33 +97,40 @@ async function modelBytes(): Promise<ArrayBuffer> {
     return saved.arrayBuffer()
   }
 
-  log(`downloading the AI model (${mb(MODEL_BYTES)}) — this happens once`)
+  const manifest = await readManifest()
+  const sources = manifest?.parts ?? [MODEL_URL]
+  const total = manifest?.bytes || MODEL_BYTES
+  if (!manifest) log('no part manifest here — asking for the model as one file')
+  log(
+    `downloading the AI model (${mb(total)} in ${sources.length} part${sources.length === 1 ? '' : 's'})` +
+      ' — this happens once',
+  )
   const started = performance.now()
-  const response = await fetch(MODEL_URL)
-  if (!response.ok) throw new Error(`model download failed: HTTP ${response.status}`)
-  const total = Number(response.headers.get('content-length')) || MODEL_BYTES
-
-  const reader = response.body?.getReader()
-  if (!reader) {
-    const whole = await response.arrayBuffer()
-    await cache?.put(MODEL_URL, new Response(whole))
-    log(`model downloaded: ${mb(whole.byteLength)} in ${((performance.now() - started) / 1000).toFixed(1)} s`)
-    return whole
-  }
 
   const chunks: Uint8Array[] = []
   let received = 0
   let said = -1
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    chunks.push(value)
-    received += value.byteLength
-    const percent = Math.min(100, Math.floor((received / total) * 100))
-    // Ten lines, not one per network chunk: the console stays readable.
-    if (percent >= said + 10 || percent === 100) {
-      said = percent
-      log(`model ${percent}% — ${mb(received)} of ${mb(total)}`)
+  for (const source of sources) {
+    const response = await fetch(source)
+    if (!response.ok) throw new Error(`model download failed: HTTP ${response.status} from ${source}`)
+    const reader = response.body?.getReader()
+    if (!reader) {
+      const whole = new Uint8Array(await response.arrayBuffer())
+      chunks.push(whole)
+      received += whole.byteLength
+      continue
+    }
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      received += value.byteLength
+      const percent = Math.min(100, Math.floor((received / total) * 100))
+      // Ten lines, not one per network chunk: the console stays readable.
+      if (percent >= said + 10 || percent === 100) {
+        said = percent
+        log(`model ${percent}% — ${mb(received)} of ${mb(total)}`)
+      }
     }
   }
 
