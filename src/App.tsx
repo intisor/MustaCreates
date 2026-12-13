@@ -3,8 +3,7 @@ import type { Backdrop, Character, Project, Prop } from './types'
 import type { Move } from './lib/motions'
 import type { SavedScene } from './lib/cartoon'
 import type { Rig } from './lib/rig'
-import { clearBackdrop, newCartoon, pruneActor, pruneCartoon, starterCartoon, type Cartoon } from './lib/cartoon'
-import { makeFriendPair } from './lib/starter'
+import { addActor, clearBackdrop, newCartoon, pruneActor, pruneCartoon, type Cartoon } from './lib/cartoon'
 import {
   deleteBackdrop,
   deleteCartoon,
@@ -241,23 +240,29 @@ export default function App() {
    * cast yet, Pip and Mika are painted on the spot, saved, and put on stage in the
    * dance starter. She can redraw either of them later; she never has to.
    */
+  const lastKeptRef = useRef<{ people: string[]; things: string[]; place?: string } | null>(null)
+
   const createCartoon = useCallback(async () => {
-    let cast = characters
-    if (cast.length === 0) {
-      const friends = await makeFriendPair()
-      if (friends.length > 0) {
-        for (const friend of friends) await saveCharacter(friend)
-        setCharacters(friends)
-        cast = friends
-        notify('Pip and Mika came to play. Change them whenever you like.')
+    let cartoon = newCartoon()
+    const kept = lastKeptRef.current
+    lastKeptRef.current = null
+    if (kept && cartoon.shots[0]) {
+      const shotId = cartoon.shots[0].id
+      if (kept.place) {
+        cartoon = {
+          ...cartoon,
+          shots: cartoon.shots.map((shot) =>
+            shot.id === shotId ? { ...shot, backdropId: kept.place } : shot,
+          ),
+        }
       }
+      for (const id of kept.people) cartoon = addActor(cartoon, shotId, id)
+      for (const id of kept.things) cartoon = addActor(cartoon, shotId, id, undefined, undefined, 'prop')
     }
-    const cartoon =
-      cast.length > 0 ? starterCartoon('dance', cast.map((friend) => friend.id)) : newCartoon()
     await saveCartoon(cartoon)
     setCartoons((previous) => [cartoon, ...previous])
     navigate(`#/cartoon/${cartoon.id}`)
-  }, [characters, notify])
+  }, [])
 
   /**
    * Deleting a story is deferred, like deleting a character: the words and drawings
@@ -525,7 +530,7 @@ export default function App() {
     const things: Prop[] = []
     const places: Backdrop[] = []
 
-    for (const part of parts) {
+        for (const part of parts) {
       const name =
         part.name.trim() ||
         (part.kind === 'person'
@@ -578,6 +583,11 @@ export default function App() {
     if (people.length > 0) setCharacters((previous) => [...previous, ...people])
     if (things.length > 0) setProps((previous) => [...previous, ...things])
     if (places.length > 0) setBackdrops((previous) => [...previous, ...places])
+    lastKeptRef.current = {
+      people: people.map((p) => p.id),
+      things: things.map((t) => t.id),
+      place: places[0]?.id,
+    }
     notify(`${parts.length === 1 ? 'One thing' : `${parts.length} things`} kept`)
   }, [notify])
 
@@ -902,10 +912,8 @@ export default function App() {
           name={author}
           aiStatus={aiStatus}
           onCreateCartoon={() => void createCartoon()}
-          onCreateStory={() => void createProject()}
           onKeep={keepDrawing}
           onOpenCartoons={() => navigate('#/cartoons')}
-          onOpenStories={() => navigate('#/stories')}
           onOpenThings={() => navigate('#/things')}
           onOpenSettings={() => setSheet({ kind: 'settings' })}
         />

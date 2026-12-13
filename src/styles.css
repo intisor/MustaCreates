@@ -5042,6 +5042,28 @@ button:active {
 
 /* Taller landscape screens (tablets, laptops, desktops) keep the 2-column editor layout. */
 @media (orientation: landscape) and (min-width: 720px) and (min-height: 621px) {
+  .board {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .board-paper {
+    flex: 1;
+    min-height: 0;
+    width: auto;
+    max-width: 100%;
+    max-height: calc(100dvh - 148px);
+    aspect-ratio: 16 / 10;
+    margin: 0 auto;
+  }
+
+  .board-canvas {
+    width: 100%;
+    height: 100%;
+  }
+
   .cartoon-editor,
   .animator {
     display: flex;

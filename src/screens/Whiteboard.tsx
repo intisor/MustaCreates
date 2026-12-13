@@ -46,10 +46,8 @@ type Props = {
   name: string
   aiStatus?: AiStatus
   onCreateCartoon: () => void
-  onCreateStory: () => void
   onKeep: (parts: KeptPart[]) => Promise<void> | void
   onOpenCartoons: () => void
-  onOpenStories: () => void
   onOpenThings: () => void
   onOpenSettings: () => void
 }
@@ -84,10 +82,8 @@ export default function Whiteboard({
   name,
   aiStatus,
   onCreateCartoon,
-  onCreateStory,
   onKeep,
   onOpenCartoons,
-  onOpenStories,
   onOpenThings,
   onOpenSettings,
 }: Props) {
@@ -412,15 +408,6 @@ export default function Whiteboard({
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={onOpenStories}
-            aria-label="Stories"
-          >
-            <span aria-hidden="true">📖</span>
-            <span className="board-link-word">Stories</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
             onClick={onOpenThings}
             aria-label="Things you made"
           >
@@ -615,9 +602,6 @@ export default function Whiteboard({
           <div className="board-done-actions">
             <button type="button" className="cta" onClick={onCreateCartoon}>
               🎬 Make a cartoon
-            </button>
-            <button type="button" className="btn btn-ghost" onClick={onCreateStory}>
-              Write a story
             </button>
             <button
               type="button"
