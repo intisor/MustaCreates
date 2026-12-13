@@ -35,10 +35,12 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Node 24, not 20: Wrangler 4 needs >= 22.19, and the lockfile is written by
+      # npm 11, which Node 20's npm 10 reads as missing optional platform bindings.
       - if: steps.creds.outputs.ready == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - if: steps.creds.outputs.ready == 'true'
