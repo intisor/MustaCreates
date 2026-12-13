@@ -5073,6 +5073,11 @@ button:active {
     padding-right: 4px;
   }
 
+  .editor-main > *,
+  .editor-side > * {
+    flex: none;
+  }
+
   .cartoon-editor .cartoon-stage {
     width: min(100%, 46dvh);
     aspect-ratio: 1;
