@@ -70,6 +70,41 @@ async function cacheStore(): Promise<Cache | null> {
 
 type ModelManifest = { bytes?: number; parts?: string[] }
 
+/** A dropped mobile connection must not cost her the AI. */
+const PART_ATTEMPTS = 2
+
+/** One part, retried once. A non-200 counts as a miss, not as bytes. */
+async function partResponse(source: string): Promise<Response> {
+  let lastError: unknown = null
+  for (let attempt = 1; attempt <= PART_ATTEMPTS; attempt += 1) {
+    try {
+      const response = await fetch(source)
+      if (response.ok) return response
+      lastError = new Error(`HTTP ${response.status} from ${source}`)
+    } catch (error) {
+      lastError = error
+    }
+    if (attempt < PART_ATTEMPTS) log(`${source} did not arrive, trying again`)
+  }
+  throw lastError instanceof Error ? lastError : new Error(`model download failed from ${source}`)
+}
+
+/**
+ * Keeps the joined model for the next visit.
+ *
+ * A phone with no room must still get its AI, so a refused write is a warning:
+ * the model is in memory and the next visit simply downloads it again.
+ */
+async function rememberModel(buffer: ArrayBuffer): Promise<void> {
+  const cache = await cacheStore()
+  if (!cache) return
+  try {
+    await cache.put(MODEL_URL, new Response(buffer))
+  } catch (error) {
+    log('no room to keep the model on this phone — it will download again next time', error)
+  }
+}
+
 /** The build's part list, or `null` when an older deploy published one file. */
 async function readManifest(): Promise<ModelManifest | null> {
   try {
@@ -111,8 +146,7 @@ async function modelBytes(): Promise<ArrayBuffer> {
   let received = 0
   let said = -1
   for (const source of sources) {
-    const response = await fetch(source)
-    if (!response.ok) throw new Error(`model download failed: HTTP ${response.status} from ${source}`)
+    const response = await partResponse(source)
     const reader = response.body?.getReader()
     if (!reader) {
       const whole = new Uint8Array(await response.arrayBuffer())
@@ -141,7 +175,7 @@ async function modelBytes(): Promise<ArrayBuffer> {
     at += chunk.byteLength
   }
   const buffer = bytes.buffer
-  await cache?.put(MODEL_URL, new Response(buffer))
+  await rememberModel(buffer)
   log(
     `model downloaded: ${mb(received)} in ${((performance.now() - started) / 1000).toFixed(1)} s — kept for next time`,
   )
