@@ -70,8 +70,17 @@ async function cacheStore(): Promise<Cache | null> {
 
 type ModelManifest = { bytes?: number; parts?: string[] }
 
-/** A dropped mobile connection must not cost her the AI. */
-const PART_ATTEMPTS = 2
+/**
+ * A dropped mobile connection must not cost her the AI.
+ *
+ * Three, not one: on the first load after an update the previous service worker
+ * can still be handling this page's fetches while the new one takes over, and a
+ * short pause is enough for the new worker (which leaves `/models/` alone) to
+ * take control.
+ */
+const PART_ATTEMPTS = 3
+
+const pause = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds))
 
 /** One part, retried once. A non-200 counts as a miss, not as bytes. */
 async function partResponse(source: string): Promise<Response> {
@@ -84,7 +93,10 @@ async function partResponse(source: string): Promise<Response> {
     } catch (error) {
       lastError = error
     }
-    if (attempt < PART_ATTEMPTS) log(`${source} did not arrive, trying again`)
+    if (attempt < PART_ATTEMPTS) {
+      log(`${source} did not arrive, trying again`)
+      await pause(600 * attempt)
+    }
   }
   throw lastError instanceof Error ? lastError : new Error(`model download failed from ${source}`)
 }
