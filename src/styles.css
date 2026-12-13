@@ -5039,3 +5039,62 @@ button:active {
   background: rgba(220, 38, 38, 0.1);
   color: #b91c1c;
 }
+
+/* Taller landscape screens (tablets, laptops, desktops) keep the 2-column editor layout. */
+@media (orientation: landscape) and (min-width: 720px) and (min-height: 621px) {
+  .cartoon-editor,
+  .animator {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 88px);
+    min-height: 0;
+  }
+
+  .cartoon-editor .editor-top {
+    flex: none;
+  }
+
+  .editor-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .editor-main,
+  .editor-side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+  }
+
+  .cartoon-editor .cartoon-stage {
+    width: min(100%, 46dvh);
+    aspect-ratio: 1;
+    align-self: center;
+    flex: none;
+  }
+
+  .anim-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 16px;
+  }
+
+  .anim-main,
+  .anim-side {
+    min-height: 0;
+  }
+
+  .anim-side {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
