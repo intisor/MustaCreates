@@ -17,6 +17,8 @@ type Props = {
   onDelete: () => void
   onPublish: () => void
   onPictures: () => void
+  /** Turns the pages into a cartoon film and opens the player. */
+  onMakeMovie: () => void
   onUndo: (message: string, run: () => void) => void
 }
 
@@ -30,6 +32,7 @@ export default function Editor({
   onDelete,
   onPublish,
   onPictures,
+  onMakeMovie,
   onUndo,
 }: Props) {
   const update = (patch: Partial<Project>) => onChange({ ...project, ...patch, updatedAt: Date.now() })
@@ -179,6 +182,14 @@ export default function Editor({
         <div className="editor-bar-inner">
           <button className="btn btn-ghost" onClick={onPublish} disabled={busy}>
             {busy ? 'Working…' : 'PDF'}
+          </button>
+          <button
+            className="btn btn-read"
+            onClick={onMakeMovie}
+            disabled={busy}
+            aria-label="Make a movie from this story"
+          >
+            🎬 Movie
           </button>
           <button className="btn btn-primary" onClick={onPictures} disabled={busy}>
             {busy ? 'Working…' : 'Share pictures'}

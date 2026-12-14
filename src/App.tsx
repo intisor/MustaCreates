@@ -4,6 +4,7 @@ import type { Move } from './lib/motions'
 import type { SavedScene } from './lib/cartoon'
 import type { Rig } from './lib/rig'
 import { addActor, clearBackdrop, newCartoon, pruneActor, pruneCartoon, type Cartoon } from './lib/cartoon'
+import { cartoonFromStory } from './lib/movie'
 import {
   deleteBackdrop,
   deleteCartoon,
@@ -262,6 +263,20 @@ export default function App() {
     await saveCartoon(cartoon)
     setCartoons((previous) => [cartoon, ...previous])
     navigate(`#/cartoon/${cartoon.id}`)
+  }, [])
+
+  /**
+   * A story becomes a movie in one tap: every page is one shot, in reading order.
+   *
+   * The film is a cartoon, saved like any other, so she can change it afterwards
+   * or send it straight away from the player. This is the end of the one flow the
+   * app is built around: draw, write the pages, then watch it move.
+   */
+  const makeStoryMovie = useCallback(async (project: Project) => {
+    const cartoon = cartoonFromStory(project)
+    await saveCartoon(cartoon)
+    setCartoons((previous) => [cartoon, ...previous])
+    navigate(`#/watch/${cartoon.id}`)
   }, [])
 
   /**
@@ -990,6 +1005,7 @@ export default function App() {
             onDelete={() => removeProject(project.id)}
             onPublish={() => void publish(project)}
             onPictures={() => void publishPictures(project)}
+            onMakeMovie={() => void makeStoryMovie(project)}
             onUndo={(message, run) => undoToast(message, run)}
           />
         ) : cartoon ? (

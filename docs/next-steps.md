@@ -6,7 +6,7 @@ from the original plan.
 | Status | Item | Where |
 | --- | --- | --- |
 | **Done** | Git history and GitHub remote | `intisor/MustaCreates` |
-| **Open — biggest** | Sharing a finished cartoon | no export code exists |
+| **Done** | Sharing a finished cartoon | Share in the player: MP4/WebM, PNG strip fallback |
 | **Fixed** | Delete a cartoon from the gallery | card `⋯` → Delete → Undo |
 | **Fixed** | Back-row heads overlap front-row heads | wider rows + per-row shrink |
 | **Fixed** | Dropping near the top cuts off her head | `clampDropSpot` is scale-aware |
@@ -18,12 +18,14 @@ from the original plan.
 
 ---
 
-## 1. Share my cartoon — the only feature-level hole
+## 1. Share my cartoon — done
 
-This is the one thing a cartoon is *for*, and it is entirely absent: `grep -r
-MediaRecorder src` returns nothing, and neither `Cartoons.tsx` nor `Watch.tsx` has
-any export or share action. Stories export a PDF and per-page PNGs; cartoons export
-nothing.
+`Watch.tsx` now has a **Share** button. It records the same `renderCartoonFrame` at
+1080x1080 through `MediaRecorder` (`src/components/cartoonMovie.ts`), asks for MP4
+first and falls back to WebM, then opens the share sheet. With no video support it
+saves one tall PNG with every shot instead. `src/lib/movie.ts` also turns story
+pages into shots, so the story editor's **Movie** button makes the film from the
+pages she already wrote.
 
 **Video (primary).** `MediaRecorder` over the same canvas the player uses, driven by
 `renderCartoonFrame`, so the export cannot drift from the preview. 1080×1080, 30 fps,

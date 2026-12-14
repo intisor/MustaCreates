@@ -231,9 +231,17 @@ Two exports, both lazy-loaded so the main bundle stays small:
   downloads, it does not share. There is deliberately no second share-PDF button;
   three export buttons confused things and two of them made the same file.
 
+- **Cartoon movie** (Share in the player, `src/components/cartoonMovie.ts`): the
+  same `renderCartoonFrame` at 1080x1080, captured from a canvas with
+  `MediaRecorder` and handed to the share sheet. MP4 is asked for first; WebM is the
+  fallback when the browser cannot record MP4. When no video can be recorded at all
+  it saves one tall PNG with every shot. `src/lib/movie.ts` is pure and also turns
+  story pages into shots, which is what the story editor's "Movie" button uses, so
+  the flow is draw -> pages -> film.
+
 Text fitting is the pure `fitText`/`wrapText` in `src/lib/wrap.ts`, so wrapping is
-unit tested without a DOM. Do not add a video export without keeping pictures as the
-fallback: MediaRecorder H.264 capture is unreliable on mid-range Android.
+unit tested without a DOM. Video must always keep a picture fallback: MediaRecorder
+H.264 capture is unreliable on mid-range Android.
 
 ## Reading and undo
 

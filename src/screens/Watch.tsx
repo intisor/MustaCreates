@@ -27,6 +27,9 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
   const [ready, setReady] = useState(false)
   const [readingAloud, setReadingAloud] = useState(false)
   const [ended, setEnded] = useState(false)
+  /** null when no movie is being made; 0..1 while it is. */
+  const [making, setMaking] = useState<number | null>(null)
+  const [note, setNote] = useState('')
   const assets = useRef(new ActorAssets())
   // One map for the whole playback: the frame effect must not rebuild it 30 times a
   // second, so it is memoised on the list rather than on the clock.
@@ -84,6 +87,33 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
     // `clock` is only the starting point: depending on it would restart each tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, playing, total])
+
+  /**
+   * "Send my cartoon": records the film, then opens the share sheet.
+   *
+   * Playback pauses first, so the recording gets the whole phone to itself. A phone
+   * that cannot record video gets one tall picture instead, and the note says which
+   * one she got — never a silent nothing.
+   */
+  const share = useCallback(async () => {
+    if (making !== null) return
+    setPlaying(false)
+    narration.stop()
+    setReadingAloud(false)
+    setNote('')
+    setMaking(0)
+    try {
+      const { saveCartoonMovie } = await import('../components/cartoonMovie')
+      const kind = await saveCartoonMovie(cartoon, characters, moveIndex, (fraction) =>
+        setMaking(fraction),
+      )
+      setNote(kind === 'video' ? 'Movie ready to send' : 'Saved as a picture strip')
+    } catch {
+      setNote("Couldn't make the movie. Try again?")
+    } finally {
+      setMaking(null)
+    }
+  }, [cartoon, characters, making, moveIndex, narration])
 
   const restart = useCallback(() => {
     setClock(0)
@@ -175,6 +205,15 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
         >
           {playing ? 'Pause' : ended ? '↻ Again' : 'Play'}
         </button>
+        <button
+          type="button"
+          className="watch-share"
+          onClick={() => void share()}
+          disabled={making !== null}
+          aria-label="Send my cartoon"
+        >
+          {making !== null ? 'Making…' : 'Share'}
+        </button>
       </div>
 
       <div className="watch-dots" aria-hidden="true">
@@ -186,6 +225,17 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
       <p className="watch-hint">
         Shot {at.index + 1} of {cartoon.shots.length} · {Math.round(total / 100) / 10}s
       </p>
+
+      {making !== null && (
+        <p className="watch-status" role="status">
+          Making your movie… {Math.round(making * 100)}%
+        </p>
+      )}
+      {note && (
+        <p className="watch-status" role="status">
+          {note}
+        </p>
+      )}
 
       <a className="watch-edit" href={`#/cartoon/${cartoon.id}`}>
         Edit this cartoon
