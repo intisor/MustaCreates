@@ -3,7 +3,16 @@ import type { Backdrop, Character, Project, Prop } from './types'
 import type { Move } from './lib/motions'
 import type { SavedScene } from './lib/cartoon'
 import type { Rig } from './lib/rig'
-import { addActor, clearBackdrop, newCartoon, pruneActor, pruneCartoon, type Cartoon } from './lib/cartoon'
+import {
+  addActor,
+  clearBackdrop,
+  newCartoon,
+  pruneActor,
+  pruneCartoon,
+  starterCartoon,
+  type Cartoon,
+} from './lib/cartoon'
+import { makeFriendPair } from './lib/starter'
 import { cartoonFromStory } from './lib/movie'
 import {
   deleteBackdrop,
@@ -244,10 +253,12 @@ export default function App() {
   const lastKeptRef = useRef<{ people: string[]; things: string[]; place?: string } | null>(null)
 
   const createCartoon = useCallback(async () => {
-    let cartoon = newCartoon()
     const kept = lastKeptRef.current
     lastKeptRef.current = null
-    if (kept && cartoon.shots[0]) {
+
+    // She just kept drawings, so those are the cast: they go on stage as they are.
+    if (kept) {
+      let cartoon = newCartoon()
       const shotId = cartoon.shots[0].id
       if (kept.place) {
         cartoon = {
@@ -259,11 +270,29 @@ export default function App() {
       }
       for (const id of kept.people) cartoon = addActor(cartoon, shotId, id)
       for (const id of kept.things) cartoon = addActor(cartoon, shotId, id, undefined, undefined, 'prop')
+      await saveCartoon(cartoon)
+      setCartoons((previous) => [cartoon, ...previous])
+      navigate(`#/cartoon/${cartoon.id}`)
+      return
     }
+
+    // Her own cast, or Pip and Mika painted on the spot. Never an empty stage:
+    // the whole app exists to make a cartoon, and a blank shot is a dead end.
+    let cast = characters
+    if (cast.length === 0) {
+      const friends = await makeFriendPair()
+      if (friends.length > 0) {
+        for (const friend of friends) await saveCharacter(friend)
+        setCharacters(friends)
+        cast = friends
+        notify('Pip and Mika came to play. Change them whenever you like.')
+      }
+    }
+    const cartoon = starterCartoon('dance', cast.map((friend) => friend.id))
     await saveCartoon(cartoon)
     setCartoons((previous) => [cartoon, ...previous])
     navigate(`#/cartoon/${cartoon.id}`)
-  }, [])
+  }, [characters, notify])
 
   /**
    * A story becomes a movie in one tap: every page is one shot, in reading order.
