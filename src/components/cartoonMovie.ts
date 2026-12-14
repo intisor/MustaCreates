@@ -35,6 +35,21 @@ const FONT = '"Segoe UI", ui-rounded, system-ui, -apple-system, sans-serif'
 
 export type MovieKind = 'video' | 'pictures'
 
+/**
+ * The screen went away before the film was finished.
+ *
+ * A recorder paints its frames from `requestAnimationFrame`, and a hidden page
+ * never gets one. Without this the button sat on "Making… 0%" for ever and said
+ * nothing, so the player can now say "keep this screen open" instead.
+ */
+export const HIDDEN_SCREEN = 'HiddenScreenError'
+
+function hiddenScreen(): Error {
+  const error = new Error('The screen went away before the movie was finished.')
+  error.name = HIDDEN_SCREEN
+  return error
+}
+
 type Lookup = (characterId: string) => ActorAsset | undefined
 
 type Loaded = {
@@ -94,12 +109,20 @@ function record(
 
     const chunks: Blob[] = []
     let settled = false
+    const stopWatching = () => document.removeEventListener('visibilitychange', watchScreen)
     const fail = (error: Error) => {
       if (settled) return
       settled = true
+      stopWatching()
       stopTracks()
       reject(error)
     }
+    // A phone can lock or slide another app over this one mid-film. Stop with a
+    // clear reason instead of waiting for frames that will never come.
+    const watchScreen = () => {
+      if (document.visibilityState === 'hidden') fail(hiddenScreen())
+    }
+    document.addEventListener('visibilitychange', watchScreen)
 
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) chunks.push(event.data)
@@ -108,6 +131,7 @@ function record(
     recorder.onstop = () => {
       if (settled) return
       settled = true
+      stopWatching()
       stopTracks()
       resolve(new Blob(chunks, { type: mime.split(';')[0] }))
     }
@@ -216,6 +240,9 @@ export async function saveCartoonMovie(
   moves: Map<string, Move>,
   onProgress?: (fraction: number) => void,
 ): Promise<MovieKind> {
+  // Nothing can be recorded while the page is hidden: no frame is ever painted.
+  if (document.visibilityState === 'hidden') throw hiddenScreen()
+
   const { bank, lookup } = await load(characters)
   const title = cartoonTitle(cartoon)
   try {
@@ -230,7 +257,9 @@ export async function saveCartoonMovie(
         if (blob.size === 0) continue
         await shareOrDownload(blob, movieFileName(title, format.extension), title)
         return 'video'
-      } catch {
+      } catch (error) {
+        // A hidden screen is not a format problem, so do not try the others.
+        if (error instanceof Error && error.name === HIDDEN_SCREEN) throw error
         // A browser can claim a format and then refuse it. Ask for the next one.
       }
     }

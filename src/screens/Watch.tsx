@@ -108,8 +108,14 @@ export default function Watch({ cartoon, characters, moves = [] }: Props) {
         setMaking(fraction),
       )
       setNote(kind === 'video' ? 'Movie ready to send' : 'Saved as a picture strip')
-    } catch {
-      setNote("Couldn't make the movie. Try again?")
+    } catch (error) {
+      // A phone that locked or left this app cannot paint frames. Say so, rather
+      // than leaving "Making… 0%" up for ever.
+      setNote(
+        error instanceof Error && error.name === 'HiddenScreenError'
+          ? 'Keep this screen open while it makes the movie.'
+          : "Couldn't make the movie. Try again?",
+      )
     } finally {
       setMaking(null)
     }
