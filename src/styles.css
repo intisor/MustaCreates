@@ -5043,9 +5043,22 @@ button:active {
     white-space: nowrap;
   }
 
-  /* The animator: a smaller stage leaves room for the motion buttons. */
+  /*
+   * The animator stage is the thing she looks at, so it takes the column's height
+   * as a square. Sized by width alone it was 164 px on a 390 px screen while 260 px
+   * of height sat unused beside it.
+   */
+  .anim-main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   .anim-stage {
-    width: min(100%, 42dvh);
+    height: 100%;
+    width: auto;
+    max-width: 100%;
+    aspect-ratio: 1;
   }
 
   .anim-note {
