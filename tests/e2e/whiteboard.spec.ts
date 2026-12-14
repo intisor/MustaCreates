@@ -135,7 +135,9 @@ test('everything she might need is one tap from the page, including settings', a
   // And a phone-width header still shows every icon.
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto('/')
-  for (const name of ['Cartoons', 'Stories', 'Things you made', 'Settings']) {
+  // Stories left this row when the page was trimmed down; the doors that are
+  // still here must all fit on a phone held sideways.
+  for (const name of ['Cartoons', 'Things you made', 'Settings']) {
     await expect(page.getByRole('button', { name })).toBeVisible()
   }
 })
