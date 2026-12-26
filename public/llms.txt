@@ -1,0 +1,9 @@
+# MustaCreates
+
+> Offline-first pocket story, cartoon stage, and bone-rig animation studio built in React, TypeScript, IndexedDB, and pdf-lib.
+
+## Links
+- Live App: https://musta.intitech.dev/
+- Source: https://github.com/intisor/MustaCreates
+- Built by: Abdulawwal Intisor (INTITECH) — https://intitech.dev/
+- GitHub: https://github.com/intisor
