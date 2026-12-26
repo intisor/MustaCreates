@@ -98,3 +98,8 @@ Mustaeenah". UI copy is English, warm but not babyish.
 ## Licence
 
 Personal project. Code may be reused; the artwork and stories belong to their author.
+
+
+---
+
+Built by [INTITECH](https://intitech.dev/) · [github.com/intisor](https://github.com/intisor)
