@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>About MustaCreates — Pocket Story &amp; Cartoon Studio</title>
+    <meta name="description" content="The story behind MustaCreates: an offline-first story, sticker, bone-rig animation, and PDF storybook studio built for a young creator on a shared Android phone." />
+    <link rel="canonical" href="https://musta.intitech.dev/about.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://musta.intitech.dev/about.html" />
+    <meta property="og:title" content="About MustaCreates — Offline Story &amp; Cartoon Studio" />
+    <meta property="og:description" content="Zero accounts, zero servers, zero data burn. Built for a young family creator to turn notebook drawings into stories and cartoons." />
+    <meta property="og:image" content="https://musta.intitech.dev/icons/icon-192.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="About MustaCreates — Pocket Story Studio" />
+    <meta name="twitter:description" content="Offline-first drawing, animation, and PDF storybook studio built by INTITECH." />
+    <meta name="twitter:image" content="https://musta.intitech.dev/icons/icon-192.png" />
+    <link rel="icon" type="image/png" href="/icons/icon-192.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "AboutPage",
+        "name": "About MustaCreates",
+        "url": "https://musta.intitech.dev/about.html",
+        "mainEntity": {
+          "@type": "WebApplication",
+          "name": "MustaCreates",
+          "url": "https://musta.intitech.dev/",
+          "author": { "@type": "Person", "name": "Abdulawwal Intisor Mawupego", "url": "https://intitech.dev/" }
+        }
+      }
+    </script>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #1b1726; color: #f5f3ff; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; line-height: 1.65; }
+      main { max-width: 780px; margin: 0 auto; padding: 56px 20px 72px; }
+      .eyebrow { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #c4b5fd; font-weight: 700; }
+      h1 { font-size: clamp(2rem, 4.5vw, 2.8rem); line-height: 1.15; margin: 12px 0 14px; }
+      .lede { font-size: 1.06rem; color: #d8b4fe; margin: 0 0 28px; }
+      .card { background: #262036; border: 1px solid rgba(196,181,253,0.2); border-radius: 14px; padding: 24px; margin-bottom: 18px; }
+      .card h2 { font-size: 1.3rem; margin: 0 0 10px; color: #fff; }
+      .card p, .card li { color: #e2e8f0; font-size: 0.96rem; }
+      ul { padding-left: 18px; margin: 8px 0 0; }
+      li { margin-bottom: 6px; }
+      .links { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 24px; font-weight: 600; }
+      .links a { color: #c4b5fd; text-decoration: none; border-bottom: 1px solid rgba(196,181,253,0.45); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="eyebrow">MustaCreates · Pocket Studio</div>
+      <h1>Built for one creator on a shared Android phone.</h1>
+      <p class="lede">
+        MustaCreates was built for Mustaeenah to turn hand-drawn notebook sketches into illustrated
+        storybooks, voiced cartoons, and printable PDFs. Because it runs on a shared family phone, it
+        could not be a bloated download that hogs storage, asks for an account, or burns mobile data.
+      </p>
+
+      <section class="card">
+        <h2>What makes it special</h2>
+        <ul>
+          <li><strong>Stories &amp; PDF export:</strong> Write illustrated pages, pick which characters appear, read aloud with the phone's voice, and export a real PDF storybook via on-demand <code>pdf-lib</code>.</li>
+          <li><strong>Drawings two ways:</strong> Photograph a notebook sketch into a transparent sticker, or draw directly with pressure-sensitive ink and 15-step undo.</li>
+          <li><strong>Cartoons &amp; bone-rig animation:</strong> Drag characters on stage with speech bubbles, or fit a draggable skeleton to make drawings walk, run, jump, dance, wave, or spin.</li>
+          <li><strong>100% offline &amp; private:</strong> Everything lives in IndexedDB with a hand-written service worker and one-file JSON backup/restore. Zero servers, zero tracking, zero runtime AI calls.</li>
+        </ul>
+        <div class="links">
+          <a href="/">Open Studio</a>
+          <a href="https://intitech.dev/">Built by INTITECH</a>
+          <a href="https://github.com/intisor/MustaCreates">GitHub</a>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
