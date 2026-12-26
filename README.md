@@ -1,3 +1,14 @@
+<p align="center">
+  <img src="./assets/hero-banner.svg" alt="MustaCreates — Offline-First Story and Animation Studio" width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://musta.intitech.dev"><img src="https://img.shields.io/badge/Live-musta.intitech.dev-09090b?style=flat-square&labelColor=09090b&color=22c55e" alt="Live" /></a>
+  <img src="https://img.shields.io/badge/Storage-IndexedDB-09090b?style=flat-square&labelColor=09090b&color=27272a" alt="IndexedDB" />
+  <img src="https://img.shields.io/badge/Export-pdf--lib-09090b?style=flat-square&labelColor=09090b&color=27272a" alt="pdf-lib" />
+  <a href="https://intitech.dev/"><img src="https://img.shields.io/badge/Built%20by-INTITECH-09090b?style=flat-square&labelColor=09090b&color=27272a" alt="INTITECH" /></a>
+</p>
+
 # MustaCreates
 
 A pocket story and animation studio that runs entirely in the browser. It is built
